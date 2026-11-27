@@ -115,16 +115,32 @@ export async function main(ns) {
       else for (let i=0;i<ads;i++) ns.corporation[fn](div);
       response=true;return;
     }
-    if (fn === 'upgradeOfficeSize' && ['--second-design','--earning-line','--first-design'].includes(args[0])) {
+    if (fn==='upgradeWarehouse' && args[0]==='--cash-space') {
+      const [,div,city,quote,keep,lineup]=args;
+      response=false;
+      if (div!=='Tobacco' || !Number.isFinite(quote) || quote<=0 || !Number.isFinite(keep) || keep<0) return;
+      const methods=['getCorporation','getDivision','getUpgradeWarehouseCost',fn];
+      const ram=methods.reduce((n,m)=>n+ns.getFunctionRamCost('corporation.'+m),ns.getFunctionRamCost('baseCost'));
+      if (ns.ramOverride(ram)<ram) return;
+      const c=ns.corporation.getCorporation();
+      if (!c.public || c.nextState!=='EXPORT' || !c.divisions.includes(div)) return;
+      const ds=c.divisions.map(n=>ns.corporation.getDivision(n)), line=ds.find(d=>d.name===div);
+      if (!line?.cities.includes(city) || line.industry!=='Tobacco' || JSON.stringify(line.products)!==lineup ||
+          ns.corporation.getUpgradeWarehouseCost(div,city)!==quote) return;
+      const cash=c.funds-ds.reduce((n,d)=>d.thisCycleExpenses>=0?n+d.thisCycleExpenses:NaN,0);
+      if (!(cash-keep>=quote)) return;
+      ns.corporation[fn](div,city);response=true;return;
+    }
+    if (fn === 'upgradeOfficeSize' && ['--second-design','--earning-line','--first-design','--design-office'].includes(args[0])) {
       const [policy, division, quotedCost, kept, phase, expected] = args;
-      const city = policy === '--earning-line' ? args[6] : 'Sector-12';
+      const city = policy === '--earning-line' || policy === '--design-office' ? args[6] : 'Sector-12';
       response = false;
       if (!(Number.isFinite(quotedCost) && quotedCost > 0 && Number.isFinite(kept) && kept >= 0)) return;
       const methods = ['getCorporation','getDivision','getProduct','getOfficeSizeUpgradeCost',fn];
       const ram = methods.reduce((n,m) => n + ns.getFunctionRamCost(`corporation.${m}`), ns.getFunctionRamCost('baseCost'));
       if (ns.ramOverride(ram) < ram) return;
       const corp = ns.corporation.getCorporation();
-      const first = policy === '--first-design', seats = first ? args[6] : 3;
+      const first = policy === '--first-design', seats = first ? args[6] : policy==='--design-office' ? args[7] : 3;
       if (!Number.isSafeInteger(seats) || seats<=0 || (first ? corp.public!==false : corp.public!==true) ||
           corp.nextState!==phase || !corp.divisions.includes(division)) return;
       const all = corp.divisions.map(d => ns.corporation.getDivision(d));

@@ -63,7 +63,7 @@ export function fixtures(code,{restaurant=false,restaurantOnly=false,funds=5e9,u
   let restrict=Infinity, beforeProject;
   const seatCost=(o,n)=>typeof costs.seats==='function'?costs.seats(o.size,n):costs.seats;
   function rpc(_,fn,...a) {
-    if(a[0]==='--cash-project'||a[0]==='--second-design'||a[0]==='--earning-line'||a[0]==='--campaign'||a[0]==='--line-capital'){
+    if(a[0]==='--cash-project'||a[0]==='--second-design'||a[0]==='--earning-line'||a[0]==='--campaign'||a[0]==='--line-capital'||a[0]==='--cash-space'||a[0]==='--design-office'){
       beforeProject?.();beforeProject=undefined;
       let cb,reply;
       return homeHelper({args:[fn,...a],pid:1,atExit:f=>cb=f,getPortHandle:()=>({write:v=>reply=v}),

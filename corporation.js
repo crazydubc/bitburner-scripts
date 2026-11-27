@@ -1692,15 +1692,17 @@ async function useSmallDesignTeam(ns,div,o) {
   return net(0,manager)>=net(bus,0)
 }
 
-function officeDesignJobs(office, remote) {
+function officeDesignJobs(office, remote, extra = 3) {
   const roles = ['Operations','Engineer','Business','Management','Research & Development']
   const jobs = roles.map(k=>office.employeeProductionByJob[k])
   const unit = roles.map((k,i)=>office.employeeJobs[k] > 0 ? jobs[i]/office.employeeJobs[k] : 0)
   const measured = unit.filter(x=>x>0)
   // Steam omits individual attributes. Use the weakest observed per-worker
   // productivity for an entirely new role instead of assuming perfect hires.
-  const more = cashOfficeJobs(office.numEmployees+3,remote,true).slice(0,5)
-    .map((n,i)=>n*(unit[i] || (measured.length ? Math.min(...measured) : 0)))
+  const counts = cashOfficeJobs(office.numEmployees+extra,remote,true).slice(0,5)
+  // Retain the HQ researcher until a satellite has spare staff, as staffCashOffice does.
+  if (!remote && jobs[4]>0 && counts[3]>1) {counts[3]--;counts[4]++}
+  const more = counts.map((n,i)=>n*(unit[i] || (measured.length ? Math.min(...measured) : 0)))
   return {jobs,more}
 }
 
@@ -1755,21 +1757,26 @@ async function planPublicCapital(ns,d,corp) {
   const adPrice=await corpRun(ns,'getHireAdVertCost',d.name)
   if (!levels.every(n=>Number.isInteger(n)&&n>=0) || !quotes.every(n=>n>0&&Number.isFinite(n)) || !(adPrice>0)) return null
   const top=Math.max(...levels.slice(0,4)), access=Object.keys(p.earnings)
+  const seatCounts=[3,6,12,24,48,96]
+  const seatPrices=await corporationBatch(ns,'getOfficeSizeUpgradeCost',seatCounts.map(n=>[d.name,'Sector-12',n]))
+  const building=corp.valuation<corporationConstants.bribeThreshold && horizon>Math.ceil(100/designRate(hq))*p.seconds
+  const spaceChoices=building ? await tobaccoSpaceChoices(ns,d,p) : []
   const business=x=>(1+x)**.26+(1+x)/1e4
   const adFactor=(a,b)=>((a+1)**spec.advertisingFactor*(b+1)**spec.advertisingFactor*
     (a>0?Math.max(.01,(b+.001)/a):.01))**.85
   const ad0=adFactor(d.awareness,d.popularity)
   const proceeds=(q,mp,limit,cap)=>Math.min(q,cap)*(mp+limit*Math.sqrt(cap/q))-q*mp/5
-  let best
-  function compare(kind,steps,cost,ads=0,wilson=0,a=d.awareness,b=d.popularity) {
+  let best, growth
+  function compare(kind,steps,cost,ads=0,wilson=0,a=d.awareness,b=d.popularity,space=null) {
     if (!(cost<=available)) return
     const employees=kind==='employees'?steps:0, factory=kind==='factory'?1+.03*steps/(1+.03*levels[4]):1
     const brand=adFactor(a,b)/ad0, margins={...p.earnings}, markets=[]
     for (const {q,o,quality,room,items} of places) {
-      const j=upgradedJobs(o,employees,top), current=upgradedJobs(o,0,top)
+      const j=kind==='office' && o===hq ? officeDesignJobs(o,false,steps).more : upgradedJobs(o,employees,top), current=upgradedJobs(o,0,top)
       // A line not hitting its current capacity cannot claim a throughput gain.
-      const ratio=officeOutput(j)/officeOutput(current)*factory
-      const units=q>=.90*room.nominal ? Math.max(q,Math.min(room.max,q*ratio)) : q
+      const ratio=officeOutput(j)/officeOutput(current)*factory*(space?.ratio??1)
+      const capacity=room.max+(space?.city===o.city?space.extraRoom:0)
+      const units=q>=.90*room.nominal ? Math.max(q,Math.min(capacity,q*ratio)) : q
       const demandRatio=brand*business(j[2])/business(current[2])
       // Only the existing flow of Plants is known to have this quality. Treat any
       // extra throughput as supplied at market quality (1) until sales prove otherwise.
@@ -1781,13 +1788,27 @@ async function planPublicCapital(ns,d,corp) {
       markets.push({units,mp:items[0].terms.mp,quality:inputQuality,
         factor:tobaccoDemand(d,spec,j[2],{demand:100,competition:35})*brand/100})
     }
-    const jobs=upgradedJobs(hq,employees,top), [op,en,,mg]=jobs
+    const jobs=kind==='office' ? officeDesignJobs(hq,false,steps).more : upgradedJobs(hq,employees,top), [op,en,,mg]=jobs
     const rate=.01*(en**.34+op**.2)*(1+mg/(1.2*(op+en+mg)))
     if (!(rate>0)) return
     const period=Math.ceil(100/rate)*p.seconds
     const order=access.slice().sort((x,y)=>margins[x]-margins[y])
-    const operating=retained*horizon*access.reduce((s,n)=>s+margins[n]-p.earnings[n],0)
+    const earningTime=Math.max(0,horizon-(kind==='office'?Math.ceil(steps/3)*p.seconds:0))
+    // Hiring happens three seats per cycle. The API omits salaries; all division
+    // expenses per HQ employee conservatively bound the added payroll.
+    const payroll=kind==='office'?steps*Math.max(0,d.lastCycleExpenses)/hq.numEmployees:0
+    const operating=retained*earningTime*(access.reduce((s,n)=>s+margins[n]-p.earnings[n],0)-payroll)
     let designGain=0, designCost=0
+    // Below the game's bribe threshold, idle capital is not spendable faction rep.
+    // If no choice fully repays yet, compare productive growth per dollar instead.
+    // Still charge lost sales, keep all project bills affordable, and honor node exit.
+    function recordGrowthCase(benefit, budget=0, bills=0) {
+      const paid=cost+bills
+      if (building && paid>0 && benefit>0 && (!growth || benefit/paid>growth.gainPerDollar))
+        growth={kind,steps,cost,ads,wilson,designCost:budget,retire:budget?order[0]:null,
+          keep,quotes,adPrice,space,baseline:base,lineup:JSON.stringify(d.products),gainPerDollar:benefit/paid,building:true}
+    }
+    recordGrowthCase(operating)
     // Compare successively larger, equally split design/marketing budgets; a higher
     // version is never an input to the rating or the projected sale price.
     for(let budget=base, i=0;i<16 && budget<=liquid-keep-cost;budget*=2,i++) {
@@ -1799,11 +1820,13 @@ async function planPublicCapital(ns,d,corp) {
         const rating=Math.min(design.rating,(1+quality)*Math.sqrt(design.rating))
         earnings+=proceeds(units,mp,rating*design.inverseMarkup,rating**.65*factor*Math.max(.1/.65,demand))
       }
-      let gain=0
+      let gain=0, benefit=0, bills=0
       for(const [index,name] of order.entries()) {
-        const selling=horizon-(index+1)*period, old=margins[name]
+        const selling=earningTime-(index+1)*period, old=margins[name]
         if (!(selling>0) || (index+1)*budget>liquid-keep-cost) break
-        const value=retained*((earnings-old)*selling-Math.max(0,old)*period)-budget
+        const uplift=retained*((earnings-old)*selling-Math.max(0,old)*period)
+        if (uplift>0) {benefit+=uplift;bills+=budget;recordGrowthCase(operating+benefit,budget,bills)}
+        const value=uplift-budget
         if (!(value>0)) break
         gain+=value
       }
@@ -1811,9 +1834,11 @@ async function planPublicCapital(ns,d,corp) {
     }
     const value=operating+designGain-cost
     if (Number.isFinite(value) && (!best || value>best.value)) best={kind,steps,cost,ads,wilson,value,designCost,
-      retire:designCost?order[0]:null,keep,quotes,adPrice,baseline:base,lineup:JSON.stringify(d.products)}
+      retire:designCost?order[0]:null,keep,quotes,adPrice,space,baseline:base,lineup:JSON.stringify(d.products)}
   }
   compare('hold',0,0)
+  if (hq.numEmployees===hq.size) seatCounts.forEach((n,i)=>compare('office',n,seatPrices[i]))
+  for (const space of spaceChoices) compare('warehouse',1,space.cost,0,0,d.awareness,d.popularity,space)
   // Bound work in the render loop. Several levels can justify a new design even
   // when one level alone would still leave the existing products better.
   for (const n of [1,2,4,8,16,32]) {
@@ -1832,7 +1857,37 @@ async function planPublicCapital(ns,d,corp) {
       if (!(n & (n-1))) compare('advert',0,cost,n,w,a,b)
     }
   }
-  return best || null
+  return best?.value>0 ? best : growth ?? best ?? null
+}
+
+// A warehouse can improve output before it is full: it provides room for boosters.
+// Price both the building and its new stock; preserve working room for the larger
+// batch. The existing boost buyer places/cancels the material orders at PURCHASE.
+async function tobaccoSpaceChoices(ns,d,plan) {
+  const locations=d.cities.filter(c=>hasWarehouseDB[d.name+c]).map(c=>[d.name,c])
+  const wh=await corporationBatch(ns,'getWarehouse',locations)
+  const stock=await corporationBatch(ns,'getMaterial',locations.flatMap(l=>BOOST_MATERIALS.map(m=>[...l,m])))
+  const quotes=await corporationBatch(ns,'getUpgradeWarehouseCost',locations)
+  const missing=BOOST_MATERIALS.filter(n=>!matDataDB[n])
+  const data=await corporationBatch(ns,'getMaterialData',missing.map(n=>[n]))
+  missing.forEach((n,i)=>{matDataDB[n]=data[i]})
+  const sizes=BOOST_MATERIALS.map(n=>matDataDB[n].size), spec=indDataDB.Tobacco
+  const weights=[spec.hardwareFactor,spec.robotFactor,spec.aiCoreFactor,spec.realEstateFactor]
+  const multiplier=qty=>qty.reduce((m,n,i)=>m*(1+.002*n)**weights[i],1)**.73
+  const choices=[]
+  for (const [i,[,city]] of locations.entries()) {
+    const w=wh[i], mats=stock.slice(i*4,i*4+4), room=plan.room[city]
+    if (!room || !(w.level>0 && w.size>0 && quotes[i]>0) || !mats.every(m=>m.stored>=0 && m.marketPrice>0)) continue
+    const qty=mats.map(m=>m.stored), occupied=w.sizeUsed-qty.reduce((s,n,j)=>s+n*sizes[j],0)
+    const size=w.size*(1+1/w.level), batch=room.nominal*plan.seconds*d.products.length*matDataDB.Plants.size*2
+    const targets=optimizeCorpoMaterials_raw(sizes,weights,Math.max(0,size-2*Math.max(occupied,batch)),false).map(Math.floor)
+    const boost=targets.reduce((s,n,j)=>s+Math.max(0,n-qty[j])*mats[j].marketPrice,0)
+    const ratio=1+(multiplier(targets)-multiplier(qty))/d.productionMult
+    const extraRoom=(size-w.size)/(matDataDB.Plants.size*d.products.length*plan.seconds)
+    if (ratio>1 && Number.isFinite(boost) && Number.isFinite(extraRoom))
+      choices.push({city,quote:quotes[i],boost,cost:quotes[i]+boost,ratio,extraRoom})
+  }
+  return choices
 }
 
 function profitableReplacement(d, cost, corp) {
@@ -2294,14 +2349,23 @@ async function growCashDivision(ns) {
     if (pick.kind==='advert') {
       if (pick.wilson) paidWilson=await corpRun(ns,'levelUpgrade','--campaign',div,pick.quotes[5],pick.adPrice,pick.ads,keep,pick.lineup)===true
       if (!pick.wilson || paidWilson) ok=await corpRun(ns,'hireAdVert','--campaign',div,pick.adPrice,pick.adPrice,pick.ads,keep,pick.lineup)===true
+    } else if (pick.kind==='office') {
+      ok=await corpRun(ns,'upgradeOfficeSize','--design-office',div,pick.cost,keep,'EXPORT',pick.lineup,'Sector-12',pick.steps)===true
+    } else if (pick.kind==='warehouse') {
+      ok=await corpRun(ns,'upgradeWarehouse','--cash-space',div,pick.space.city,pick.space.quote,keep+pick.space.boost,pick.lineup)===true
     } else {
       const prices=pick.kind==='employees'?pick.quotes.slice(0,4):[pick.quotes[4]]
       ok=await corpRun(ns,'levelUpgrade','--line-capital',div,pick.kind,pick.steps,JSON.stringify(prices),keep,pick.lineup)===true
     }
     cashPlan.capitalNote=ok ? (pick.kind==='advert' ? (pick.wilson?'Wilson Analytics and ':'')+pick.ads+' AdVerts' :
-      pick.kind==='employees' ? '+'+pick.steps+' to all four employee upgrades' : '+'+pick.steps+' Smart Factories')+
+      pick.kind==='employees' ? '+'+pick.steps+' to all four employee upgrades' : pick.kind==='office' ? '+'+pick.steps+' design office seats' :
+      pick.kind==='warehouse' ? pick.space.city+' warehouse and booster budget' : '+'+pick.steps+' Smart Factories')+
       ' for $'+ns.format.number(pick.cost,3) : paidWilson ? 'bought Wilson Analytics; AdVert order deferred' :
       'purchase deferred after checking cash, phase, lineup, price and home RAM'
+    if (ok && pick.building) {
+      cashPlan.capitalNote+=' (building recurring income while bribes are locked)'
+      cashPlan.tobacco.note='funding growth instead of waiting for each purchase to repay in full'
+    }
     if (ok || paidWilson) cashPlan.reviewCapitalAt=cashPlan.cycle+3
     return
   }
@@ -2421,6 +2485,7 @@ async function runCashPhase(ns, round) {
   } else if (phase === 'SALE') await sellCashOutput(ns)
   else if (phase === 'EXPORT') {
     if (round===3) await fundFirstDesignOffice(ns)
+    if (round===5) await completeCashSupply(ns)
     await manageOffice(ns)
     await manageProducts(ns)
     await growCashDivision(ns)
@@ -2433,6 +2498,28 @@ async function runCashPhase(ns, round) {
     await updateHud(ns)
   }
   return round
+}
+
+// A low-valuation opener can start Tobacco before Chemical is affordable. Revisit
+// that omission once profitable sales fund the whole supplier and leave as much
+// capital for the product line. Otherwise every new design inherits market-quality
+// Chemicals through Agriculture. Never expand restaurants to repair this chain.
+async function completeCashSupply(ns) {
+  if (cashPlan.focus!==div3 || !cashPlan.tobacco?.ready || !hasDivDB[div1] ||
+      !researchedDB.Export || hasCompleteDivisionInfrastructure(div2)) return
+  const c=await getCorp(ns), office=hasOfficeDB[div3+'Sector-12']
+  if (!c.public || c.nextState!=='EXPORT' || !(publicTobaccoWindow(hasDivDB[div3],office)>Math.ceil(100/designRate(office))*cashPlan.tobacco.seconds)) return
+  const spec=indDataDB.Chemical ??= await corpRun(ns,'getIndustryData','Chemical')
+  const chemical=hasDivDB[div2], constants=await getCorporationConstants(ns)
+  const limit=Math.ceil(20*(bnMults?.CorporationDivisions ?? 1))
+  if (!chemical && c.divisions.length>=limit) return
+  const cost=(chemical?0:spec.startingCost)+cities.reduce((s,city)=>s+
+    (chemical?.cities.includes(city) || (!chemical && city==='Sector-12') ? 0 : constants.officeInitialCost)+
+    (hasWarehouseDB[div2+city] ? 0 : constants.warehouseInitialCost),0)
+  const keep=getCorporationBribeReserve(c,5)+Math.max(cashPlan.designHold||0,projectBudget(1,c,5))
+  if (!(cost>0) || await corpFunds(ns,0,c)-keep<2*cost) return
+  await expandCities(ns,div2,{reserve:keep})
+  cashPlan.capitalNote='completing Chemical supply for Agriculture and Tobacco'
 }
 
 async function updateMisc(ns) {
@@ -2794,6 +2881,9 @@ async function staffCashOffice(ns, div, city, hasOutput) {
   // Before v1 finishes the satellite labs help the design. Once it can sell, all
   // existing cities can manufacture it; keep a quarter of remote staff researching.
   const counts = cashOfficeJobs(n, remote, hasOutput)
+  // Chemical is a supplier. A three-person office otherwise has zero researchers
+  // forever, so its input quality cannot grow with Agriculture's production.
+  if (investOffer?.round===5 && div===div2 && n>=3) counts.splice(0,6,1,n-2,0,0,1,0)
   // A three-seat satellite has no spare researcher. Avoid a permanent zero-RP
   // division: use one paid HQ management seat until a satellite can cover R&D.
   if (!remote && div===div3 && investOffer?.round===5 && hasOutput && counts[3]>1 &&
