@@ -171,7 +171,7 @@ for(const host of ['home','remote']) {
     xpath.includes('Do something else')?null:xpath.includes("'Iker Molina Casino'")?noop:
     xpath.includes("'coin flip'")?noop:xpath.includes("'Tail!'")?tails:xpath.includes("'Head!'")?heads:
     xpath.includes("@type='number'")?input:xpath.includes("text() = 'Tail'")?{}:
-    xpath.includes("text() = 'Head'")?null:xpath.includes("'City'")?noop:null})};
+    xpath.includes("text() = 'Head'")?null:xpath.includes("'City'")||xpath.includes("'Terminal'")?noop:null})};
   globalThis.document=doc;globalThis.XPathResult={FIRST_ORDERED_NODE_TYPE:1};
   const ns={pid:44,ramOverride:n=>allocation=n,getHostname:()=>host,getResetInfo:()=>reset,
     getMoneySources:()=>({sinceInstall:{casino:flips>1024?10e9:0}}),getPlayer:()=>{playerReads++;return {city:'Aevum',money:10000};},
@@ -182,7 +182,7 @@ for(const host of ['home','remote']) {
       assert(used<=allocation+1e-9,`${name}: casino used ${used} of ${allocation} GB`);return value(...args);};
     return key==='ui'?wrap(value,keys):value;
   }});
-  await casinoMain(wrap(ns));assert.equal(playerReads,1);assert.equal(flips,1025);
+  await casinoMain(wrap(ns));assert.equal(playerReads,2);assert.equal(flips,1025);
   assert.deepEqual(calls,[['bn1-auto.js',{threads:1,spawnDelay:0,ramOverride:host==='home'?8:16}]]);assert(used<=6.5);assert.equal(allocation,host==='home'?6.5:16);
   assert(exits.has('bn1-casino')&&exits.has('default'),'Controller cleanup must not replace coinflip cleanup');
   for(const exit of exits.values())exit();

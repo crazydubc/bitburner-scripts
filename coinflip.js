@@ -3,7 +3,7 @@ import { getPlayerInfo, log, formatMoney } from './utils.js'
 /** @param {NS} ns */
 export async function main(ns, readPlayer = getPlayerInfo) {
   async function unfocus(ns) {
-    const btnUnfocus = await findRequiredElement("//button[text()='Do something else simultaneously']");
+    const btnUnfocus = find(doc, "//button[text()='Do something else simultaneously']");
     if (btnUnfocus) await click(btnUnfocus);
   }
   let doc;
@@ -55,7 +55,7 @@ export async function main(ns, readPlayer = getPlayerInfo) {
     (ns.port?.write ?? ns.writePort)(10, ns.pid);
     (ns.port?.write ?? ns.writePort)(1, 1);
     ns.ui.openTail()
-    ns.printf("Started. Hold on! Calulating sequence")
+    ns.printf("Recording the coin sequence. Keep the casino page open until sampling finishes.")
     await click(coinflip);// Step 3 Find the buttons  
     const tails = find(doc, "//button[contains(text(), 'Tail!')]");
     const heads = find(doc, "//button[contains(text(), 'Head!')]");
@@ -68,9 +68,7 @@ export async function main(ns, readPlayer = getPlayerInfo) {
     input.value = 0;
     if (ns.ui.getGameInfo()?.versionNumber >= 44) {
       const event1 = { target: { value: 0 } }
-      const tmp = Object.getOwnPropertyNames(input).filter(p => p.includes("__reactProps")).pop()
-      const prop = input[tmp]
-      prop.onChange(event1)
+      reactHandler(input, 'onChange')(event1)
     }
 
     // Step 4: Click one of the buttons  
@@ -96,28 +94,54 @@ export async function main(ns, readPlayer = getPlayerInfo) {
     }
 
     let loops = 0;
-    input.value = Math.min(10000, player.money);
-    if (ns.ui.getGameInfo()?.versionNumber >= 44) {
-      const event2 = { target: { value: Math.min(10000, player.money) } }
-      const tmp = Object.getOwnPropertyNames(input).filter(p => p.includes("__reactProps")).pop()
-      const prop = input[tmp]
-      prop.onChange(event2)
+    // The original loop captured the starting cash as its permanent wager. A $1k
+    // start then needed ten times as many flips, even after earning enough for $10k.
+    player = await readPlayer(ns);
+    while (player.money < 10000) {
+      if (ns.getMoneySources().sinceInstall.casino >= 10e9) return;
+      const wager = Math.max(0, Math.floor(player.money));
+      if (wager > 0) {
+        input.value = wager;
+        if (ns.ui.getGameInfo()?.versionNumber >= 44)
+          reactHandler(input, 'onChange')({target: {value: wager}});
+        await ns.sleep(4);
+        await click(logs[loops++ % 1024] === 'T' ? tails : heads);
+      }
+      await ns.sleep(wager > 0 ? 4 : 1000);
+      player = await readPlayer(ns);
     }
-    ns.printf("You can do something else now.");
+    input.value = 10000;
+    if (ns.ui.getGameInfo()?.versionNumber >= 44) {
+      const event2 = { target: { value: 10000 } }
+      reactHandler(input, 'onChange')(event2)
+    }
+    // Capture the committed wager's handlers before leaving the page. Detached DOM nodes
+    // are not a reliable place to look up React props, and visible flips rerender the casino.
+    await ns.sleep(4);
+    const play = {T: reactHandler(tails, 'onClick'), H: reactHandler(heads, 'onClick')};
+    const terminalPath = "//*[@role='button' and normalize-space(.)='Terminal'] | //button[normalize-space(.)='Terminal']";
+    if (!find(doc, terminalPath)) {
+      const hacking = find(doc, "//*[@role='button' and normalize-space(.)='Hacking'] | //button[normalize-space(.)='Hacking']");
+      if (hacking) await click(hacking);
+    }
+    const terminal = await findRequiredElement(terminalPath);
+    if (!terminal) throw new Error('Open the Hacking sidebar section so Terminal is available, then restart coinflip.js.');
+    await click(terminal);
+    for (let tries = 0; tails.isConnected || heads.isConnected; tries++) {
+      if (tries >= 100) throw new Error('Casino page did not close; restart coinflip.js from Terminal.');
+      await ns.sleep(25);
+    }
+    ns.printf("Sequence captured. Collecting casino winnings in the background.");
     (ns.port?.write ?? ns.writePort)(40, 1);
     ns.ui.closeTail();
-    await ns.sleep(4)
-    const terminal = [...globalThis["document"].querySelectorAll("#root > div > div > div > ul > div > div > div > div")]
-    terminal.filter(e => e.textContent === "Terminal")[0]?.click()
-    await ns.sleep(4)
     // Step 5: Execute sequence  
     while (true) {
 
       try {
         if (logs[loops % 1024] == 'T') {
-          await click(tails);
+          await play.T({isTrusted: true});
         } else if (logs[loops % 1024] == 'H') {
-          await click(heads);
+          await play.H({isTrusted: true});
         }
         if (loops % 2000 == 0) {
           await ns.sleep(4)
@@ -138,15 +162,20 @@ export async function main(ns, readPlayer = getPlayerInfo) {
 
 
   // Some DOM helpers (partial credit to @ShamesBond)
+  function reactHandler(element, name) {
+    const key = Object.keys(element ?? {}).find(key => key.startsWith('__reactProps$'));
+    const handler = element?.[key]?.[name];
+    if (typeof handler !== 'function') throw new Error(`Casino UI control is missing its ${name} handler.`);
+    return handler;
+  }
+
   async function click(button) {
     if (button === null || button === undefined)
       return null;
     // Sleep before clicking, if so configured
     //await ns.sleep(5);
     // Find the onclick method on the button
-    let fnOnClick = button[Object.keys(button)[1]].onClick; // This is voodoo to me. Apparently it's function on the first property of this button?
-    if (!fnOnClick)
-      throw new Error(`Odd, we found the button we were looking for (${button.text()}), but couldn't find its onclick method!`)
+    const fnOnClick = reactHandler(button, 'onClick');
     // Click the button. The "secret" to this working is just to pass any object containing isTrusted:true
     await fnOnClick({ isTrusted: true });
     // Sleep after clicking, if so configured

@@ -1,0 +1,32 @@
+{
+  "engine": "v3.0.2",
+  "baseline": "fe7e5b3da5bf2108662917d3c30f1d5bdc3c875d",
+  "scripts": [
+    {
+      "file": "bn1-auto.js",
+      "before": 8,
+      "after": 8,
+      "withoutOverride": 14.7,
+      "baselineWithoutOverride": 14.7
+    },
+    {
+      "file": "bn1-casino.js",
+      "before": 6.5,
+      "after": 6.5,
+      "withoutOverride": 7.6499999999999995,
+      "baselineWithoutOverride": 7.6499999999999995
+    },
+    {
+      "file": "coinflip.js",
+      "before": 4.1000000000000005,
+      "after": 4.1000000000000005
+    },
+    {
+      "file": "autopilot.js",
+      "before": 4.2,
+      "after": 4.2,
+      "withoutOverride": 5.05,
+      "baselineWithoutOverride": 5.05
+    }
+  ]
+}
