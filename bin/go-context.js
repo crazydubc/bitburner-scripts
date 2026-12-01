@@ -3,7 +3,7 @@ import {INFILTRATION_TARGET} from '../infiltration-policy.js';
 
 /** Once per completed game, read authoritative home state. No purchases or player actions. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Go goal context unavailable';
   ns.atExit(() => port.write(result));
   const readJson = file => { try { return JSON.parse(ns.read(file) || 'null'); } catch { return null; } };

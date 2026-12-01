@@ -25,7 +25,7 @@ function observedNodeFinish(runs, node, start) {
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(23.6);
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   const [fn, ...args] = ns.args;
   const exitFallback = `ERROR:corporation.${String(fn)} exited before returning a result`;
   let response = exitFallback;

@@ -2,7 +2,7 @@ import {getHacknetPayoffSeconds} from '../speedrun-policy.js';
 
 /** Home owns faction-manager's output; offloaded buyers must not use stale local copies. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Hacknet horizon unavailable';
   ns.atExit(() => port.write(result));
   try {

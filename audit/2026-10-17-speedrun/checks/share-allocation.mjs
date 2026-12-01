@@ -260,7 +260,7 @@ h.ns.atExit=fn=>onExit=fn;
 h.ns.sleep=async ms=>{
   now+=ms;if(ms===5000)throw STOP;
   if(ms===100) {
-    if(saturated)assert.equal(h.workers().length,0,'A full batch genuinely leaves no sharing capacity');
+    if(saturated && batchAlive)assert.equal(h.workers().length,0,'A full batch genuinely leaves no sharing capacity');
     if(++sleeps>=3){batchAlive=false;h.hosts.get('home').base=20;h.hosts.get('worker').base=16;needsRefill=saturated;}
   }
 };

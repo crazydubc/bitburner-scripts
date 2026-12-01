@@ -1,6 +1,6 @@
 /** Authoritative home-only reserve storage. The caller never needs remote file copies. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let response = 'ERROR:reserve helper exited before returning';
   ns.atExit(() => port.write(response));
   try {

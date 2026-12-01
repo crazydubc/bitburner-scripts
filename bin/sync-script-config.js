@@ -1,6 +1,6 @@
 /** Keep the deployed script's startup configuration consistent with home. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let success = false;
   ns.atExit(() => port.write(success));
   const [script, destination] = ns.args;

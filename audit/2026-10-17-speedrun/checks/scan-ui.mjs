@@ -25,7 +25,8 @@ for (const name of ['window', 'document', 'navigator', 'HTMLElement', 'Node'])
 const React = require('react'), ReactDOM = require('react-dom'), {TextField} = require('@mui/material');
 
 const source = readFileSync(resolve(engine, 'src/Terminal/ui/TerminalInput.tsx'), 'utf8');
-const start = source.indexOf('  async function onKeyDown(');
+const handlerName = source.includes('async function handleTerminalInputKeyDown(') ? 'handleTerminalInputKeyDown' : 'onKeyDown';
+const start = source.indexOf('  async function '+handlerName+'(');
 const end = source.indexOf('\n  return (\n    <>\n      <TextField', start);
 assert.ok(start >= 0 && end > start);
 const change = source.match(/  function handleValueChange\([\s\S]+?\n  }/)[0];
@@ -33,7 +34,7 @@ const handlers = Function('value', 'searchResults', 'state', `
   const {Terminal, Player, saveValue, resetSearch, terminalInput,
     setPossibilities, setSearchResults, setAutofilledValue} = state;
   const KEY = {ENTER: 'Enter'}, searchResultsIndex = 0;
-  ${stripTypeScriptTypes(source.slice(start, end) + '\n' + change, {mode: 'transform'})}
+  ${stripTypeScriptTypes(source.slice(start, end).replaceAll(handlerName, 'onKeyDown') + '\n' + change, {mode: 'transform'})}
   return {onKeyDown, handleValueChange};
 `);
 const commands = [], errors = [], root = document.getElementById('root');

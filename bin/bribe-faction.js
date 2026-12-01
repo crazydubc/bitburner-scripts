@@ -2,7 +2,7 @@ import {getCorporationBribeReserve} from '../speedrun-policy.js';
 
 /** Quote and execute synchronously so corporation upgrades cannot consume the protected budget between them. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Corporation bribe helper exited before reporting';
   ns.atExit(() => port.write(result));
   try {

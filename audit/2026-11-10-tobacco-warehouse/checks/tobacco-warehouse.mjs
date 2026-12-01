@@ -1,3 +1,4 @@
+import {serialization, formulaBindings} from '../../2026-12-01-v3.0.2/checks/engine-adapter.mjs';
 // Production manager and pinned Bitburner purchase/export/production/sale code; no live save.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,7 +10,7 @@ import {main as corpMain} from '../../../bin/corpRun.js';
 const root=new URL('../../../',import.meta.url), engine=resolve(process.argv[2]??'../bitburner-engine');
 const source=f=>readFileSync(resolve(engine,'src',f),'utf8'), current=readFileSync(new URL('corporation.js',root),'utf8');
 const bare=s=>s.replace(/^import[\s\S]*?from ['"][^'"]+['"];?\s*/gm,'').replace(/^export /gm,'');
-const build=(text,deps,out)=>Function(...Object.keys(deps),bare(stripTypeScriptTypes(text,{mode:'transform'}))+';return '+out)(...Object.values(deps));
+const build=(text,deps,out)=>{deps={...serialization,...formulaBindings,...deps};return Function(...Object.keys(deps),bare(stripTypeScriptTypes(text,{mode:'transform'}))+';return '+out)(...Object.values(deps));};
 const section=(text,a,b)=>{const start=text.indexOf(a),end=text.indexOf(b,start+a.length);assert(start>=0&&end>start,a);return text.slice(start,end);};
 const near=(a,b,tol=1e-7)=>assert(Math.abs(a-b)<=tol,`${a} != ${b}`);
 const MaterialInfo=build(source('Corporation/MaterialInfo.ts'),{},'MaterialInfo');

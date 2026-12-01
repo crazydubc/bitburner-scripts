@@ -10,7 +10,7 @@ export async function main(ns) {
     ns.sqlinject(server)
     ns.nuke(server)
   }
-  const port = ns.getPortHandle(ns.pid)
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid)
   ns.atExit(() => port.write(1))
 }
 

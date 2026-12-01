@@ -3,7 +3,7 @@ import { INFILTRATION_TARGET, INFILTRATION_LEASE, INFILTRATION_ACK } from '../in
 /** Home-owned coordination; target and lease have different writers/files. No game actions. */
 export async function main(ns) {
   let result = 'ERROR:Infiltration control unavailable';
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   ns.atExit(() => port.write(result));
   try {
     const action = ns.args[0];

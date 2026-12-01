@@ -341,7 +341,9 @@ export async function runScriptLocal(ns, scriptName, persistent = false, args = 
   const options = { threads: 1, temporary: true };
   if (ramOverride > 0) options.ramOverride = ramOverride;
   let pidof;
+  const launchDeadline = Date.now() + 10000;
   while ((pidof = ns.exec(scriptName, "home", options, ...args)) === 0) {
+    if (Date.now() >= launchDeadline) throw new Error(`Cannot launch ${scriptName} on home after 10s; check free RAM and script arguments.`);
     await ns.sleep(10);
   }
   if (persistent) return pidof;
@@ -350,8 +352,9 @@ export async function runScriptLocal(ns, scriptName, persistent = false, args = 
 
 /** Preserve event-driven replies without adding a sleep to successful calls. */
 async function waitForRpcReply(ns, scriptName, pid, replyBudget, requestKey) {
-  const port = ns.getPortHandle(pid);
-  if (!port.empty()) return port.read(); // A fast child may already have replied.
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(pid);
+  const isEmpty = () => (port.isEmpty ?? port.empty).call(port);
+  if (!isEmpty()) return port.read(); // A fast child may already have replied.
   if (!ns.isRunning(pid)) throw new Error(`${scriptName} (pid ${pid}) exited without a reply.`);
   let timer;
   let deadChild = false;
@@ -362,7 +365,7 @@ async function waitForRpcReply(ns, scriptName, pid, replyBudget, requestKey) {
     await Promise.race([reply, new Promise((resolve, reject) => {
       const check = () => {
         try {
-          if (!port.empty()) return resolve();
+          if (!isEmpty()) return resolve();
           if (!ns.isRunning(pid)) {
             deadChild = true;
             return reject(new Error(`${scriptName} (pid ${pid}) exited without a reply.`));
@@ -385,7 +388,7 @@ async function waitForRpcReply(ns, scriptName, pid, replyBudget, requestKey) {
   } finally {
     clearTimeout(timer);
     // Release our pending listener when the child has died or this request has been abandoned.
-    if ((deadChild || timedOut) && port.empty()) { port.write(undefined); port.read(); }
+    if ((deadChild || timedOut) && isEmpty()) { port.write(undefined); port.read(); }
   }
 }
 

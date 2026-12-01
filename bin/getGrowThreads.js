@@ -3,7 +3,7 @@ import { calculatorMultipliers } from './getbnmultis.js';
 export function main(ns) {
   ns.ramOverride(4.1);
   let result = 'ERROR:Grow calculation exited without a result';
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   ns.atExit(() => port.write(result));
   const server = ns.getServer(ns.args[0]);
   server.moneyAvailable = ns.args[1];

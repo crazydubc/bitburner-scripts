@@ -1,3 +1,4 @@
+import {officialPort} from '../../2026-12-01-v3.0.2/checks/engine-adapter.mjs';
 // Real corporation wrapper/helper with the official division getter, deprecation hook and port clone.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -20,8 +21,7 @@ const start=corporationSource.indexOf('  function getSafeDivision('),end=corpora
 assert(start>=0&&end>start);
 const getSafeDivision=Function('getRecordKeys','setDeprecatedProperties',
   stripTypeScriptTypes(corporationSource.slice(start,end))+';return getSafeDivision;')(Object.keys,setDeprecatedProperties);
-const portSource=source('src/NetscriptPort.ts').replace(/^import .*;\n/gm,'');
-const {PortHandle}=await import(moduleUrl('const Settings={MaxPortCapacity:50},NetscriptPorts=new Map();\n'+stripTypeScriptTypes(portSource)));
+const PortHandle=officialPort();
 const oldMain=(await import(moduleUrl(execFileSync('git',['show','9655efa:bin/corpRun.js'],{cwd:root,encoding:'utf8'})))).main;
 
 const expected={name:'Tobacco',industry:'Tobacco',awareness:12,popularity:9,productionMult:1.25,researchPoints:321,

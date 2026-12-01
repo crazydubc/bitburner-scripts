@@ -10,7 +10,7 @@ export async function main(ns, readPlayer = getPlayerInfo) {
   async function main_loop(ns) {
     ns.disableLog('ALL');
     await ns.sleep(100);
-    ns.atExit(() => { ns.clearPort(10), ns.writePort(1, 1), ns.writePort(40, 1) });
+    ns.atExit(() => { (ns.port?.clear ?? ns.clearPort)(10), (ns.port?.write ?? ns.writePort)(1, 1), (ns.port?.write ?? ns.writePort)(40, 1) });
 
     doc = eval("document");
     if (ns.getMoneySources().sinceInstall?.casino >= 10e9) {
@@ -52,8 +52,8 @@ export async function main(ns, readPlayer = getPlayerInfo) {
     }
 
     //We have officially started!  
-    ns.writePort(10, ns.pid)
-    ns.writePort(1, 1)
+    (ns.port?.write ?? ns.writePort)(10, ns.pid);
+    (ns.port?.write ?? ns.writePort)(1, 1);
     ns.ui.openTail()
     ns.printf("Started. Hold on! Calulating sequence")
     await click(coinflip);// Step 3 Find the buttons  
@@ -103,8 +103,8 @@ export async function main(ns, readPlayer = getPlayerInfo) {
       const prop = input[tmp]
       prop.onChange(event2)
     }
-    ns.printf("You can do something else now.")
-    ns.writePort(40, 1)
+    ns.printf("You can do something else now.");
+    (ns.port?.write ?? ns.writePort)(40, 1);
     ns.ui.closeTail();
     await ns.sleep(4)
     const terminal = [...globalThis["document"].querySelectorAll("#root > div > div > div > ul > div > div > div > div")]

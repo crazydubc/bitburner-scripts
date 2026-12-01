@@ -52,13 +52,15 @@ function load(path){
     if(specifier==='tss-react/mui')return {makeStyles:()=>()=>()=>({classes:{modal:'modal',paper:'paper'}})};
     if(specifier==='@player')return {Player};
     if(specifier==='@enums')return {AugmentationName:{NeuroFluxGovernor:NF},FactionName:{},...locationEnums,...workEnums};
+    if(specifier.endsWith('/GenericReviver'))return {makeSerializable:()=>[]};
+    if(specifier.endsWith('/DarkNet/controllers/ServerGenerator'))return {romanNumeralEncoder:()=>{throw Error('Thread display is outside this BN1 fixture');}};
     if(specifier.endsWith('/JSONReviver'))return {constructorsForReviver:{}};
     if(specifier.endsWith('/Formulas'))return {calculateClassEarnings:()=>{throw Error('Course earnings are controlled by the fixture');}};
     if(specifier.endsWith('/EnumHelper'))return {isMember:()=>false};
     if(specifier.endsWith('/Crimes'))return {Crimes};
     if(specifier.endsWith('/Settings'))return {Settings};
     if(specifier.endsWith('/Augmentations'))return {Augmentations};
-    if(specifier.endsWith('/AugmentationHelpers'))return {getAugCost,isRepeatableAug:aug=>aug.name===NF};
+    if(specifier.endsWith('/AugmentationHelpers'))return {getAugCost,getAugLevel:aug=>aug.getLevel(),isRepeatableAug:aug=>aug.name===NF};
     if(specifier.endsWith('/FactionHelpers'))return {purchaseAugmentation};
     if(specifier.endsWith('/hooks'))return {useRerender:()=>{const[,set]=React.useState(0);return()=>set(v=>v+1);},useCycleRerender:()=>rerender};
     if(specifier.endsWith('/EventEmitter'))return {EventEmitter};
@@ -72,20 +74,21 @@ function load(path){
     if(specifier.endsWith('/MathNotationOutput'))return {MathNotationOutput:()=>null};
     if(specifier.endsWith('/Constants'))return {CONSTANTS:{TorRouterCost:200000,TravelCost:200000,MilliPerCycle:200}};
     if(specifier.endsWith('/ExportBonus'))return {canGetBonus:()=>false};
-    if(specifier.endsWith('/GameRoot'))return {Router:{toPage:(page,options)=>{
+    if(specifier.endsWith('/GameRoot')||specifier.endsWith('/Router'))return {Page:{City:'City',Travel:'Travel',StockMarket:'StockMarket',Location:'Location',Work:'Work'},Router:{toPage:(page,options)=>{
       if(page==='Location'){
         const location=options.location;visitedLocations.push(location.name);
         route(location.types.includes(locationEnums.LocationType.Slums)?'Slums':
           location.types.includes(locationEnums.LocationType.TechVendor)?'Shop':'OtherLocation');
       }else route(page);
     }}};
-    if(specifier.endsWith('/Router'))return {Page:{City:'City',Travel:'Travel',StockMarket:'StockMarket',Location:'Location',Work:'Work'}};
     if(specifier.endsWith('/AlertManager'))return load('src/ui/React/AlertManager.tsx');
     for(const name of ['InstalledAugmentations','PlayerMultipliers','SourceFilesElement'])
       if(specifier.endsWith('/'+(name==='SourceFilesElement'?'SourceFiles':name)))return {[name]:()=>null};
     if(specifier.endsWith('/WorldMap'))return {WorldMap:({onTravel})=>h(TravelPoint,{city:'Aevum',onTravel})};
     const dependency=resolve(path,'..',specifier);
-    return load(existsSync(dependency)?dependency:existsSync(dependency+'.ts')?dependency+'.ts':dependency+'.tsx');
+    const resolved=existsSync(dependency)?dependency:existsSync(dependency+'.ts')?dependency+'.ts':dependency+'.tsx';
+    assert(existsSync(resolved), path+' imports '+specifier);
+    return load(resolved);
   },exports);return exports;
 }
 const locationEnums=load('src/Locations/Enums.ts'),workEnums=load('src/Work/Enums.ts'),{CrimeType}=load('src/Crime/Enums.ts');

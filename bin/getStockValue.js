@@ -1,6 +1,6 @@
 /** One synchronous market snapshot, with quotes only for positions we actually own. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Stock valuation exited before returning a result';
   ns.atExit(() => port.write(result));
   try {

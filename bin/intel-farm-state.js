@@ -2,7 +2,7 @@ import { INTEL_FARM_FILE, bn103StudyNode, finalStudyProof } from '../progression
 
 /** Authoritative state survives augmentation resets and is scoped to one actual BN run. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result;
   ns.atExit(() => port.write(result));
   try {

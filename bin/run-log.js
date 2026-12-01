@@ -1,7 +1,7 @@
 import {RUNLOG_FILE, updateRunLog} from '../logger.js';
 
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Run log helper exited before reporting';
   ns.atExit(() => port.write(result));
   try {

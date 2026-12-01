@@ -160,7 +160,7 @@ export async function main(ns) {
   let hudElement = null;
   if (!disableHud) {
     hudElement = initializeHud();
-    ns.atExit(() => hudElement.parentElement.parentElement.parentElement.removeChild(hudElement.parentElement.parentElement));
+    ns.atExit(() => hudElement?.closest('tr')?.remove());
   }
 
   log(ns, `Welcome! Please note: all stock purchases will initially result in a Net (unrealized) Loss. This is not only due to commission, but because each stock has a 'spread' (difference in buy price and sell price). ` +
@@ -661,20 +661,21 @@ function initializeHud() {
   const d = eval("document");
   let htmlDisplay = d.getElementById("stock-display-1");
   if (htmlDisplay !== null) return htmlDisplay;
-  // Get the custom display elements in HUD.
-  let customElements = d.getElementById("overview-extra-hook-0").parentElement.parentElement;
-  // Make a clone of the hook for extra hud elements, and move it up under money
-  let stockValueTracker = customElements.cloneNode(true);
-  // Remove any nested elements created by stats.js
-  stockValueTracker.querySelectorAll("p > p").forEach(el => el.parentElement.removeChild(el));
-  // Change ids since duplicate id's are invalid
-  stockValueTracker.querySelectorAll("p").forEach((el, i) => el.id = "stock-display-" + i);
-  // Get out output element
-  htmlDisplay = stockValueTracker.querySelector("#stock-display-1");
-  // Display label and default value
-  stockValueTracker.querySelectorAll("p")[0].innerText = "Stock";
-  htmlDisplay.innerText = "$0.000 "
-  // Insert our element right after Money
-  customElements.parentElement.insertBefore(stockValueTracker, customElements.parentElement.childNodes[2]);
+  // Find stable hook IDs instead of depending on paragraph/div tags or nested stats rows.
+  const customElements = d.getElementById("overview-extra-hook-0")?.closest('tr');
+  if (!customElements) return null; // A hidden/unmounted overview must not stop trading.
+  const stockValueTracker = customElements.cloneNode(true);
+  const label = stockValueTracker.querySelector('[id="overview-extra-hook-0"]');
+  htmlDisplay = stockValueTracker.querySelector('[id="overview-extra-hook-1"]');
+  if (!label || !htmlDisplay) return null;
+  for (const hook of stockValueTracker.querySelectorAll('[id^="overview-extra-hook-"]')) hook.replaceChildren();
+  for (const element of stockValueTracker.querySelectorAll('[id]')) element.removeAttribute('id');
+  label.id = 'stock-display-0';
+  htmlDisplay.id = 'stock-display-1';
+  label.textContent = 'Stock';
+  htmlDisplay.textContent = '$0.000 ';
+  const moneyRow = d.getElementById('overview-money-hook')?.closest('tr');
+  if (moneyRow) moneyRow.after(stockValueTracker);
+  else customElements.before(stockValueTracker);
   return htmlDisplay;
 }

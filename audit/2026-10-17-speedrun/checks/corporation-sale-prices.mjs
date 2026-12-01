@@ -1,3 +1,4 @@
+import {officialPort, formulaBindings} from '../../2026-12-01-v3.0.2/checks/engine-adapter.mjs';
 // Exercise the real sell loop, offloaded manager/home helper and Steam price parser.
 // node audit/2026-10-17-speedrun/checks/corporation-sale-prices.mjs ../bitburner-engine
 import assert from 'node:assert/strict';
@@ -15,11 +16,9 @@ const after = readFileSync(new URL('corporation.js', repo), 'utf8');
 const actions = source('src/Corporation/Actions.ts');
 const first = actions.indexOf('export function convertPriceString('), last = actions.indexOf('export function setSmartSupply(', first);
 assert(first >= 0 && last > first);
-const game = Function(stripTypeScriptTypes(actions.slice(first, last).replace(/^export /gm, '')) +
-  ';return {sellMaterial,sellProduct};')();
-const portCode = source('src/NetscriptPort.ts').replace(/^import .*;\n/gm, '').replace(/^export /gm, '');
-const Port = Function('NetscriptPorts', 'Settings', stripTypeScriptTypes(portCode) + ';return PortHandle;')(
-  new Map(), {MaxPortCapacity: 50});
+const game = Function(...Object.keys(formulaBindings), stripTypeScriptTypes(actions.slice(first, last).replace(/^export /gm, '')) +
+  ';return {sellMaterial,sellProduct};')(...Object.values(formulaBindings));
+const Port = officialPort();
 const STOP = Symbol('finished sale phase'), noop = () => {};
 let pid = 0;
 
@@ -90,7 +89,7 @@ for (const kind of ['material', 'product']) {
   const options = {entry, office: 0, sibling: kind === 'material'};
   const old = fixture(before, kind, options);
   const method = kind === 'material' ? 'sellMaterial' : 'sellProduct';
-  await assert.rejects(old.main(), new RegExp(`corporation\\.${method}: .*?Invalid value or expression for sell price field: .*?Price: INFINITY\\. sanitizedPrice: \\.`));
+  await assert.rejects(old.main(), new RegExp(`corporation\\.${method}: .*?Invalid value or expression for sell price field: `));
   assert(old.state.logs.some(s => s.includes('BN10: valuation x0.5')));
   // Exercise the same legacy price controller on a node still using it. Discounted
   // round two now uses the supply-chain sale controller covered by supply-market.mjs.

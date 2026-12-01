@@ -9,10 +9,11 @@ import {sendTerminalCommand} from '../../../terminal-ui.js';
 
 assert.ok(process.argv[2], 'Pass the official Bitburner source checkout');
 const source = readFileSync(resolve(process.argv[2], 'src/Terminal/ui/TerminalInput.tsx'), 'utf8');
-const start = source.indexOf('  async function onKeyDown(');
+const handlerName = source.includes('async function handleTerminalInputKeyDown(') ? 'handleTerminalInputKeyDown' : 'onKeyDown';
+const start = source.indexOf('  async function '+handlerName+'(');
 const end = source.indexOf('\n  return (\n    <>\n      <TextField', start);
 assert.ok(start >= 0 && end > start, 'Find the official terminal keyboard handler');
-const keyboardHandler = stripTypeScriptTypes(source.slice(start, end), {mode: 'transform'});
+const keyboardHandler = stripTypeScriptTypes(source.slice(start, end).replaceAll(handlerName, 'onKeyDown'), {mode: 'transform'});
 const makeHandler = Function('value', 'searchResults', 'state', `
   const {Terminal, Player, saveValue, resetSearch, terminalInput} = state;
   const KEY = {ENTER: 'Enter'}, searchResultsIndex = 0;

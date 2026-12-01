@@ -1,3 +1,4 @@
+import {serialization, callInternal} from '../../2026-12-01-v3.0.2/checks/engine-adapter.mjs';
 // Run the pinned game mechanics with in-memory people; never touch a live save.
 // node audit/2026-11-07-karma-and-sleeve-intel/checks/karma-intel.mjs ../bitburner-engine
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {main as bulkRead} from '../../../bin/singReadMany.js';
 const root=new URL('../../../',import.meta.url),engine=resolve(process.argv[2]??'../bitburner-engine');
 const source=f=>readFileSync(resolve(engine,f),'utf8'),bot=f=>readFileSync(new URL(f,root),'utf8');
 const bare=s=>s.replace(/^import[\s\S]*?from ['"][^'"]+['"];?\s*/gm,'').replace(/^export /gm,'');
-const build=(text,bindings,expr)=>Function(...Object.keys(bindings),bare(stripTypeScriptTypes(text,{mode:'transform'}))+';return '+expr+';')(...Object.values(bindings));
+const build=(text,bindings,expr)=>{bindings={...serialization,...bindings};return Function(...Object.keys(bindings),bare(stripTypeScriptTypes(text,{mode:'transform'}))+';return '+expr+';')(...Object.values(bindings));};
 function part(text,first,last) {const a=text.indexOf(first),b=text.indexOf(last,a+first.length);assert(a>=0&&b>a,first);return text.slice(a,b);}
 function fn(path,name){const text=source(path);return part(text,'export function '+name+'(', '\n}')+'\n}';}
 const noop=()=>{},near=(a,b)=>assert(Math.abs(a-b)<1e-7,`${a} != ${b}`);
@@ -40,7 +41,7 @@ const SleeveClassWork=build(source('src/PersonObjects/Sleeve/Work/SleeveClassWor
 const Sleeve=build(source('src/PersonObjects/Sleeve/Sleeve.ts'),{Person,Player,CityName,LocationName,ClassType,UniversityClassType,SleeveRecoveryWork:WorkBase,SleeveSynchroWork:WorkBase,
   SleeveClassWork,mergeMultipliers:a=>a,constructorsForReviver},'Sleeve');
 const recalculate=build(fn('src/PersonObjects/Sleeve/SleeveCovenantPurchases.tsx','recalculateNumberOfOwnedSleeves'),{Player,Sleeve},'recalculateNumberOfOwnedSleeves');
-const sing=source('src/NetscriptFunctions/Singularity.ts');const singMethod=(name,bindings)=>build('const call='+part(sing,'    '+name+': ','\n    },').split(name+': ')[1]+'\n};',bindings,'call({})');
+const sing=source('src/NetscriptFunctions/Singularity.ts');const singMethod=(name,bindings)=>(...args)=>callInternal(build('const call='+part(sing,'    '+name+': ','\n    },').split(name+': ')[1]+'\n};',bindings,'call'), {}, args);
 const Factions=Object.fromEntries(['CyberSec','NiteSec'].map(name=>[name,{name,isMember:false,getInfo:()=>({enemies:[]})}]));
 const joinFaction=build(fn('src/Faction/FactionHelpers.tsx','joinFaction'),{Player,Factions,FactionDiscovery:{known:'known'},getRecordKeys:Object.keys},'joinFaction');
 const singBindings={Player,CONSTANTS,Factions,CityName,joinFaction,helpers:{log:noop,checkSingularityAccess:noop},getEnumHelper:()=>({nsGetMember:(_,x)=>x})};

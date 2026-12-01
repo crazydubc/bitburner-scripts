@@ -4,6 +4,7 @@ python audit/2026-11-04-full-audit/run-checks.py ../bitburner-engine /tmp/bitbur
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ENGINE = str(Path(sys.argv[1]).resolve())
 UI = str(Path(sys.argv[2]).resolve()) if len(sys.argv) > 2 and sys.argv[2] != '-' else None
 # Support modules and optional stochastic tournaments are not standalone regression gates.
-EXCLUDE = {'ram-impact', 'go-benchmark', 'go-bot-loader', 'go-engine', 'go-tactics-model', 'stock-market-fixture'}
+EXCLUDE = {'ram-impact', 'go-benchmark', 'go-bot-loader', 'go-engine', 'go-tactics-model', 'stock-market-fixture', 'engine-adapter'}
 checks = sorted((ROOT / 'audit').glob('*/checks/*.mjs'))
 logs = Path(tempfile.mkdtemp(prefix='bitburner-full-audit-'))
 
@@ -26,7 +27,8 @@ def run(path):
     started = time.monotonic()
     try:
         result = subprocess.run(args, cwd=ROOT, text=True, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, timeout=180)
+                                stderr=subprocess.STDOUT, timeout=180,
+                                env={**os.environ, **({'AUDIT_REQUIRE_FROM': str(Path(UI) / 'package.json')} if UI else {})})
         code, output = result.returncode, result.stdout
     except subprocess.TimeoutExpired:
         code, output = 124, '180-second timeout'

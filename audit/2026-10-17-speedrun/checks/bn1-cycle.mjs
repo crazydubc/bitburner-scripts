@@ -38,7 +38,7 @@ assert.throws(()=>planBn1Augmentations({...base,reputation:{}}),/reputation/);
 function market(options={}) {
   let result,exit;
   stockMain({pid:1,getPortHandle:()=>({write:r=>result=r}),atExit:fn=>exit=fn,
-    stock:{hasWSEAccount:()=>options.wse??true,hasTixApiAccess:()=>options.tix??true,getSymbols:()=>['ECP'],
+    stock:{hasWseAccount:()=>options.wse??true,hasTixApiAccess:()=>options.tix??true,getSymbols:()=>['ECP'],
       getPosition:()=>{if(options.error)throw Error('Invalid stock symbol: ECP');return options.position??[0,0,0,0];},
       getBidPrice:()=>100000,getAskPrice:()=>200000}});
   exit();return result;

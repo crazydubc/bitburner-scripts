@@ -14,7 +14,7 @@ export function prepareSleeveResultForPort(fn, result) {
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(5.6);
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   const [fn, ...args] = ns.args;
   let response = `ERROR:sleeve.${String(fn)} exited before returning a result`;
 

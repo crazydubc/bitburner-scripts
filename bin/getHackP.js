@@ -4,7 +4,7 @@ import { calculatorMultipliers } from './getbnmultis.js';
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(5.1);
-  const port = ns.getPortHandle(ns.pid)
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid)
   //ns.args[0] is the target, 1 is batches, 2 is threads, 3 is starthacks
   let result = 'ERROR:Batch calculation exited without a result';
   ns.atExit(() => port.write(result));

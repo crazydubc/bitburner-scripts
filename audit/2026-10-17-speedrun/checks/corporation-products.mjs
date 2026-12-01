@@ -36,11 +36,11 @@ assert(tobaccoStart > 0 && tobaccoEnd > tobaccoStart);
 const tobacco = Function('return (' + industrySource.slice(tobaccoStart, tobaccoEnd).trim().replace(/,$/, '') + ');')();
 const productCode = stripTypeScriptTypes(noImports(official('src/Corporation/Product.ts')));
 const Product = Function('CityName', 'CorpEmployeeJob', 'IndustriesData', 'MaterialInfo',
-  'createEnumKeyedRecord', 'getRecordKeys', 'getRecordEntries', 'getRandomIntInclusive', 'constructorsForReviver',
+  'createEnumKeyedRecord', 'getRecordKeys', 'getRecordEntries', 'getRandomIntInclusive', 'constructorsForReviver', 'makeSerializable',
   productCode + ';return Product;')(
   {Sector12: 'Sector-12'}, CorpEmployeeJob, {Tobacco: tobacco}, {Plants: {size: 1}},
   (keys, value) => Object.fromEntries(Object.values(keys).map(key => [key, value(key)])),
-  Object.keys, Object.entries, () => 35, {});
+  Object.keys, Object.entries, () => 35, {}, () => []);
 
 function developed(investment, researchPoints, productivity = 1, advertising = investment) {
   const product = new Product({name: 'Test', createCity: 'Sector-12', designInvestment: investment,

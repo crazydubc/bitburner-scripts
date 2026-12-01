@@ -1,6 +1,6 @@
 import { executePurchase, purchaseRam } from '../purchase-guard.js';
 export function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let response = 'ERROR:Purchase helper exited before reporting its result';
   ns.atExit(() => port.write(response));
   try {

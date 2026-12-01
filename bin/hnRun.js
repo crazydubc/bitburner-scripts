@@ -1,7 +1,7 @@
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(6.6); //The game doesn't realize we are using the hacknet API...
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   const [fn, ...args] = ns.args;
   let response = `ERROR:hacknet.${String(fn)} exited before returning a result`;
 

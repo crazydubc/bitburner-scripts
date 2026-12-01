@@ -79,7 +79,7 @@ function runPurchase(testCase, {main = purchaseMain, initialRam, freeRam = Infin
   const replies = [], calls = [], allocations = [];
   let cash = 1e12;
   const ws = {dynamicLoadedFns: {}, dynamicRamUsage: RamCostConstants.Base,
-    scriptRef: {ramUsage: initialRam, threads: 1}, env: {stopFlag: false, runningFn: ''}, atExit: new Map()};
+    scriptRef: {ramUsage: initialRam, threads: 1}, env: {stopFlag: false, runningFn: ''}, stopFlag: false, atExit: new Map()};
   const api = {[method]: (...actualArgs) => {
     assert.deepEqual(actualArgs, args); calls.push(method); cash -= cost; return expectedResult;
   }};
@@ -110,7 +110,7 @@ function runPurchase(testCase, {main = purchaseMain, initialRam, freeRam = Infin
     return new Proxy(object, {get(target, key) {
       const value = target[key], functionPath = [...path, key];
       if (typeof value === 'function') return (...parameters) => {
-        assert.equal(ws.env.stopFlag, false, 'No API calls after termination');
+        assert.equal((ws.stopFlag || ws.env.stopFlag), false, 'No API calls after termination');
         updateDynamicRam({workerScript: ws, function: key, functionPath: functionPath.join('.')},
           getRamCost(functionPath, true));
         return value(...parameters);
@@ -119,7 +119,7 @@ function runPurchase(testCase, {main = purchaseMain, initialRam, freeRam = Infin
     }});
   }
   main(wrap(raw));
-  const killedDuringMain = ws.env.stopFlag;
+  const killedDuringMain = (ws.stopFlag || ws.env.stopFlag);
   stopWorker(ws);
   assert.equal(replies.length, 1, 'Exactly one exit reply');
   return {reply: replies[0], calls, cash, allocations, killedDuringMain, dynamicRam: ws.dynamicRamUsage, cost, expectedResult};

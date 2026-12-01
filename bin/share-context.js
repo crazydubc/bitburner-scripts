@@ -3,7 +3,7 @@ import {shareContextRam} from '../share-controller.js';
 /** Read player/sleeve work once per poll. Never changes tasks, factions, or player focus. */
 export async function main(ns) {
   ns.ramOverride(1.6);
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Share context exited without a result';
   ns.atExit(() => port.write(result));
   const [workAccess, sleeveAccess] = ns.args;

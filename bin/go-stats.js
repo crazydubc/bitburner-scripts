@@ -2,7 +2,7 @@ import { GO_SAMPLE_LIMIT } from '../go-policy.js';
 
 /** Keep legacy totals and bounded, strategy/cheat/speed-specific adaptation samples on home. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Go statistics unavailable';
   ns.atExit(() => port.write(result));
   try {

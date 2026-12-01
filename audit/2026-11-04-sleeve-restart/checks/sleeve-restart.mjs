@@ -1,3 +1,4 @@
+import {callInternal} from '../../2026-12-01-v3.0.2/checks/engine-adapter.mjs';
 // Real manager loops and official Sleeve API exclusivity checks; no live game state.
 // node audit/2026-11-04-sleeve-restart/checks/sleeve-restart.mjs ../bitburner-engine
 import assert from 'node:assert/strict';
@@ -52,7 +53,7 @@ function fixture({tasks = [null, null, null], routes = [A, B, C], playerWork = n
     canAccessBitNodeFeature: () => true, setRemovedFunctions: noop,
   };
   const engineApi = Function(...Object.keys(bindings), official + ';return NetscriptSleeve();')(...Object.values(bindings));
-  const taskData = i => prepareSleeveResultForPort('getTask', engineApi.getTask({})(i));
+  const taskData = i => prepareSleeveResultForPort('getTask', callInternal(engineApi.getTask, {}, [i]));
   const mocks = {...planner, hasBladeburnerAccess, bn103StudyNode, disableLogs: noop,
     getConfiguration: (_, schema) => ({...Object.fromEntries(schema), 'disable-training': true, 'disable-bladeburner': true, ...flags}),
     findPids: async () => [1], getActiveSourceFiles: async () => state.files,
@@ -83,7 +84,7 @@ function fixture({tasks = [null, null, null], routes = [A, B, C], playerWork = n
       if (method === 'setToCommitCrime') {sleeves[args[0]].currentWork = work(crime(args[1])); return true;}
       if (method === 'setToIdle' && args[0] === state.skipIdle) return;
       if (method === 'setToFactionWork' && state.beforeFaction) state.beforeFaction(...args);
-      try {return engineApi[method]({})(...args);}
+      try {return callInternal(engineApi[method], {}, args);}
       catch (error) {collisions.push(String(error)); if (state.serializeErrors) return 'ERROR:' + error; throw error;}
     },
   };

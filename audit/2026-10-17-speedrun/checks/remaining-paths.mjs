@@ -151,7 +151,7 @@ async function corpExpansion({funds = 200e9, multiplier = 1, existing = [], fail
   const expand = await extract('corporation.js', 'async function expandCities', 'async function tryPurchaseUnlock', {
     corpRun, getCorp, getOptionalDivision, corpFunds: async () => funds, bnMults: {CorporationDivisions: multiplier},
     canAffordCorporationPurchase, getCorporationConstants: async () => ({officeInitialCost: 4e9, warehouseInitialCost: 5e9}),
-    cities: ['Sector-12', 'Aevum'], ...cache,
+    cities: ['Sector-12', 'Aevum'], saveRoundTwoCapital: () => {}, ...cache,
   });
   return {expand: (name, options) => expand(ns, name, options), calls, divisions, warehouses, cache};
 }

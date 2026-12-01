@@ -5,7 +5,7 @@ const reads = new Set(['getAugmentationsFromFaction', 'getFactionFavor', 'getFac
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(6.6);
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let response = 'ERROR:Singularity bulk read exited before reporting its result';
   ns.atExit(() => {
     try { port.write(response); }

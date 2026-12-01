@@ -1,3 +1,4 @@
+import {callInternal} from '../../2026-12-01-v3.0.2/checks/engine-adapter.mjs';
 // Shared fixture: official stock read APIs plus the real helper/RPC transport.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -28,7 +29,7 @@ export function harness(free=128) {
   const stock=new Proxy({},{get(_,name){return (...args)=>{
     state.beforeStockCall?.(name,args);
     if(state.failure&&name==='getPosition')throw state.failure;
-    return api[name]({function:name})(...args);
+    return callInternal(api[name], {function:name}, args);
   };}});
   const populate=()=>{
     for(const symbol of Object.values(StockSymbol))market[symbol]={

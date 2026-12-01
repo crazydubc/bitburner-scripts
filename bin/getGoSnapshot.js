@@ -1,6 +1,6 @@
 /** Read one board consistently, without launching a helper for each analysis array. */
 export async function main(ns) {
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let result = 'ERROR:Go snapshot unavailable';
   ns.atExit(() => port.write(result));
   try {

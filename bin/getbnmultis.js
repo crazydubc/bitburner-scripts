@@ -1,7 +1,7 @@
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(2.6);
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   let mults = 'ERROR:BitNode multiplier read exited without a result';
   ns.atExit(() => port.write(mults));
   mults = readBitNodeMultipliers(ns);

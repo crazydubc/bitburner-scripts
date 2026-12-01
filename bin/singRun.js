@@ -14,7 +14,7 @@ export function prepareSingularityResultForPort(fn, result) {
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(6.6); // Retain the ordinary launch footprint; singRun preallocates larger calls.
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   const [fn, ...args] = ns.args;
   let response = `ERROR:singularity.${String(fn)} exited before returning a result`;
 

@@ -1,9 +1,9 @@
 // Installation needs actual share counts; a zero net valuation is not proof of an empty portfolio.
 export function main(ns) {
     let result = {known: false, reason: 'Stock verification helper exited'};
-    const port = ns.getPortHandle(ns.pid); ns.atExit(() => port.write(result));
+    const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid); ns.atExit(() => port.write(result));
     try {
-        if (!ns.stock.hasWSEAccount()) { result = {known: true, shares: 0, value: 0}; return; }
+        if (!ns.stock.hasWseAccount()) { result = {known: true, shares: 0, value: 0}; return; }
         if (!ns.stock.hasTixApiAccess()) { result.reason = 'TIX required to verify manually held stocks'; return; }
         const symbols = ns.stock.getSymbols();
         if (!Array.isArray(symbols) || !symbols.length) throw new Error('Stock symbols unavailable');

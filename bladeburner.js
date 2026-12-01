@@ -143,6 +143,13 @@ async function mainLoop(ns) {
   await spendSkillPoints(ns);
   // See if we are able to do bladeburner work
   if (!(await canDoBladeburnerWork(ns))) return;
+  // A manual/final BlackOp must finish before we relocate or start recovery work.
+  const currentAction = await bbRun(ns, 'getCurrentAction');
+  if (currentAction?.type === 'Black Operations' &&
+      currentAction.name === remainingBlackOpsNames.at(-1)) {
+    lastAssignedTask = currentAction.name;
+    return;
+  }
 
   // NEXT STEP: Gather data needed to determine what and where to work
   // If any blackops have been completed, remove them from the list of remaining blackops
@@ -318,10 +325,6 @@ async function mainLoop(ns) {
     // NOTE: We don't use the "Hyperbolic Regeneration Chamber". We are cautious enough that we should never need healing.
   }
 
-  // Detect our current action (API returns an object like { "type":"Operation", "name":"Investigation" })
-  const currentAction = await bbRun(ns, `getCurrentAction`);
-  // Special case: If the user has manually kicked off the last BlackOps, don't interrupt it, let it be our last task
-  if (currentAction?.name == remainingBlackOpsNames[remainingBlackOpsNames - 1]) lastAssignedTask = currentAction;
   // Warn the user if it looks like a task was interrupted by something else (user activity or bladeburner automation). Ignore if our last assigned task has run out of actions.
   if (lastAssignedTask && lastAssignedTask != currentAction?.name && getCount(lastAssignedTask) > 0) {
     log(ns, `WARNING: The last task this script assigned was "${lastAssignedTask}", but you're now doing "${currentAction?.name || '(nothing)'}". ` +
