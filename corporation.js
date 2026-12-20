@@ -1003,7 +1003,10 @@ function supplyStatus() {
 }
 
 async function roundTwoSelling(ns) {
-  const t=hasDivDB[div3]
+  // EXPORT can replace a product after this cycle's cached division was read.
+  // Review the live lineup and earnings at START, never a retired product name.
+  const t=hasDivDB[div3] ? await corpRun(ns,'getDivision',div3) : null
+  if (t) hasDivDB[div3]=t
   if (t?.products.length) {
     const products=await corporationBatch(ns,'getProduct',t.cities.flatMap(c=>t.products.map(n=>[div3,c,n])))
     if (products.some(p=>p.developmentProgress===100 && p.actualSellAmount>0) && t.lastCycleRevenue>t.lastCycleExpenses) return true
