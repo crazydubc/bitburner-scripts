@@ -126,6 +126,26 @@ assert.equal(t.api.profit(),priorProfit);
 delete t.live.tradeResult;t.live.reserve=0;await t.api.doBuy(t.ns,owned,1);
 assert.equal(t.api.profit(),priorProfit-100_000);
 
+// BN8: a forecast flip while a pre-4S sale is held must never buy the opposite side.
+// Exercise both directions through real position reads and the normal order code.
+for (const [sym, longs, shorts, bullish] of [['FSIG',14,92238,false],['CTYS',137,4052872,true]]) {
+  const f=trader();
+  f.populate();f.h.Player.has4SDataTixApi=true;
+  const stock=f.h.market[sym];
+  Object.assign(stock,{b:bullish,playerShares:longs,playerAvgPx:95,playerShortShares:shorts,playerAvgShortPx:105});
+  stopAtNormalTick(f);await bounded(f);
+  assert.deepEqual(f.live.trades.map(r=>r.slice(0,3)),[[bullish?'sellShort':'sellStock',sym,bullish?shorts:longs]]);
+  assert.equal(stock.playerShares,bullish?longs:0);
+  assert.equal(stock.playerShortShares,bullish?0:shorts);
+  const market=await f.api.initAllStocks(f.ns);
+  await f.api.refresh(f.ns,true,market,[]);
+  const position=market.find(s=>s.sym===sym);
+  position.prob=bullish?0.1:0.9;
+  f.live.money=16e9;f.live.casino=10e9;
+  assert.equal(await f.api.doBuy(f.ns,position,1000),0);
+  assert.equal(f.live.trades.length,1,'The old side is still held');
+}
+
 // Liquidators keep their no-buy ownership, and retry only the shares still held after partial liquidation.
 for(const flag of ['liquidate','liquidate-once']) {
   t=trader({[flag]:true});t.populate();t.live.peers=[55,56];

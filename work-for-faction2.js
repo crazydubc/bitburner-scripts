@@ -137,7 +137,7 @@ export async function main(ns) {
   const resetInfo = await getReset(ns);
   const bitNodeMults = await getBNMults(ns);
   const favorToDonate = ns.getFavorToDonate();
-  const crimeFocused = ns.args.includes("--crime-focus");
+  const crimeFocused = resetInfo.currentNode !== 8 && ns.args.includes("--crime-focus");
   const fastCrimesOnly = ns.args.includes("--fast-crimes-only");
   const prioritizeInvites = ns.args.includes("--prioritize-invites");
   const infiltrationEnabled = ns.args.includes('--infiltration');
@@ -299,6 +299,9 @@ export async function main(ns) {
         const repRequirement = Number(augRepReqs[aug]);
         augRepReqs[aug] = Number.isFinite(repRequirement) ? repRequirement : Infinity;
         if (!augStats[aug] || typeof augStats[aug] !== "object" || Array.isArray(augStats[aug])) augStats[aug] = {};
+        // A neutral hacking: 1 on a combat aug must not send BN8 after a crime faction.
+        if (resetInfo.currentNode === 8)
+          augStats[aug] = Object.fromEntries(Object.entries(augStats[aug]).filter(([, value]) => value !== 1));
         augPrereqs[aug] = asArray(augPrereqs[aug]);
       }
       staticFactionKey = nextStaticKey;
@@ -334,6 +337,8 @@ export async function main(ns) {
       augmentationNames, augStats, augPrereqs, ownedAugs, desiredStats,
       desiredAugs: namedDesiredAugs, priorityAugs
     });
+    if (resetInfo.currentNode === 8 && joinedFactions.includes("Daedalus") && desiredAugSet.has("The Red Pill"))
+      desiredAugSet = new Set(["The Red Pill"]);
     augUtility = buildAugUtilityMap({
       desiredAugSet, augStats, augPrereqs, desiredAugs: namedDesiredAugs, priorityAugs
     });
@@ -525,6 +530,8 @@ export async function main(ns) {
     if (playerInfo.money < (REQUIRED_MONEY[faction] ?? 0)) return false;
     if (faction !== "Daedalus" && playerInfo.skills.hacking < (REQUIRED_HACK[faction] ?? 0)) return false;
 
+    // Meeting an invitation's last condition doesn't cancel the game's repeating crime.
+    if (resetInfo.currentNode === 8 && currentWork.type === "CRIME") await singRun(ns, "stopAction");
     if (["Tian Di Hui", "Tetrads", "The Dark Army"].includes(faction)) return await travelToCity("Chongqing");
     if (faction === "The Syndicate") return await travelToCity("Sector-12");
     if (CITY_FACTIONS.has(faction)) return await travelToCity(faction);
@@ -652,7 +659,7 @@ export async function main(ns) {
   async function executeRepPlan(plan) {
     const faction = typeof plan?.faction === "string" ? plan.faction.trim() : "";
     if (!faction) return false;
-    if (await tryCorporationBribe(plan)) return true;
+    if (resetInfo.currentNode !== 8 && await tryCorporationBribe(plan)) return true;
     const work = workCache[faction] ?? await detectBestFactionWork(faction);
     if (!work) return false;
     currentWork = (await singRun(ns, "getCurrentWork")) ?? {};
@@ -718,6 +725,20 @@ false, "info");
     return await workForFactionInvite(faction);
   }
 
+  async function waitForBn8Progress() {
+    // Crime repeats in-game even after a script restart. Don't cancel other active work
+    // or travel away from a city while waiting for its invitation.
+    const work = await singRun(ns, "getCurrentWork");
+    if (work?.type && work.type !== "CRIME") return;
+    const university = {"Sector-12": "Rothman University", Aevum: "Summit University",
+      Volhaven: "ZB Institute of Technology"}[playerInfo.city];
+    const studying = university && isTrue(await singRun(ns, "universityCourse", university, "Computer Science", false));
+    if (!studying && work?.type === "CRIME") await singRun(ns, "stopAction");
+    if (lastPlan !== "bn8-wait")
+      log(ns, `BN8: waiting for stock income or faction access.${studying ? " Studying Computer Science for free." : ""}`);
+    lastPlan = "bn8-wait";
+  }
+
   async function planAndAct() {
     activePlan = null;
     requestedReplanDelay = REPLAN_INTERVAL;
@@ -737,6 +758,9 @@ false, "info");
       return await workTowardGang();
     }
 
+    // In BN8 donations unlock at zero favor. They still cost money: earn rep to
+    // lower the bill while stockmaster trades. Faction-manager prices the remainder.
+    if (resetInfo.currentNode === 8) donationFactions.clear();
     await ensureFactionRepRates();
     const repRoute = planBestFactionRepRoute({
       joinedFactions: playerInfo.factions, factionAugs, factionRep, factionRepRate: repRateCache,
@@ -749,7 +773,7 @@ false, "info");
       (!CITY_FACTIONS.has(faction) || !activeCityGroup || CITY_GROUPS[activeCityGroup]?.includes(faction)));
     const estimatedWorkRate = median(Object.values(repRateCache), 1);
     const inviteEffort = await estimateInviteEfforts(inviteCandidates, estimatedWorkRate);
-    const donationAfterInviteFactions = inviteCandidates.filter(faction => !CANNOT_DONATE.has(faction) &&
+    const donationAfterInviteFactions = resetInfo.currentNode === 8 ? [] : inviteCandidates.filter(faction => !CANNOT_DONATE.has(faction) &&
       (favorToDonate === 0 || (factionFavor[faction] ?? 0) >= favorToDonate));
     let inviteRoutes = rankFactionInviteRoutes({
       candidateFactions: inviteCandidates, factionAugs, desiredAugSet, ownedAugs, augRepReqs, augUtility,
@@ -776,15 +800,16 @@ false, "info");
     if (route) {
       activePlan = {...route, plannedAt: Date.now()};
       logPlan(route);
-      if (route.kind === "faction-rep" || route.kind === "donation-unlock") return await executeRepPlan(route);
-      if (route.kind === "faction-invite") {
-        requestedReplanDelay = INVITE_REPLAN_INTERVAL;
-        return await workForFactionInvite(route.faction);
-      }
+      const invite = route.kind === "faction-invite";
+      if (invite) requestedReplanDelay = INVITE_REPLAN_INTERVAL;
+      const started = invite ? await workForFactionInvite(route.faction) : await executeRepPlan(route);
+      if (!started && resetInfo.currentNode === 8) await waitForBn8Progress();
+      return started;
     }
 
     activePlan = null;
     requestedReplanDelay = 30_000;
+    if (resetInfo.currentNode === 8) return await waitForBn8Progress();
     lastPlan = "fallback-crime";
     return await doBestCrimePossible();
   }

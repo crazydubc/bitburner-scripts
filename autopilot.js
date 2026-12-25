@@ -262,7 +262,11 @@ export async function main(ns) {
     },
     {
       name: "/Tasks/program-manager.js",
-      shouldRun: () => 4 in unlockedSFs && shouldImproveHacking(ns),
+      // BN8 still needs backdoors. Leave the reserve intact even if all five openers ($287m)
+      // and DarkscapeNavigator ($50m) are missing on the first pass.
+      shouldRun: () => 4 in unlockedSFs && (resetInfo.currentNode === 8
+        ? !reservingMoneyForDaedalus && getPlayerMoney(ns) - currentMoneyReserve >= 287e6 + 50e6
+        : shouldImproveHacking(ns)),
       args: () => [],
       nextRun: Date.now() + (7 * STAGGER)
     },
@@ -501,7 +505,7 @@ export async function main(ns) {
    * @param {NS} ns*/
   async function maybeAcceptStaneksGift(ns) {
     // Look for any reason not to accept stanek's gift (do the quickest checks first)
-    if (acceptedStanek) return;
+    if (acceptedStanek || resetInfo.currentNode === 8) return;
     // Don't get Stanek's gift too early if its size is reduced in this BN
     //if (bitNodeMults.StaneksGiftExtraSize < 0) return;
     // If Stanek's gift size isn't reduced, but is penalized, don't get it too early 
@@ -859,8 +863,10 @@ export async function main(ns) {
       facman.awaiting_install_augs.includes(augTRP))
       return await installAugs(ns, false, { ...installationDetails, reason: 'red-pill' });
 
-    const totalCost = facman.total_rep_cost + facman.total_aug_cost;
-    currentMoneyReserve = await setReserve(ns, totalCost);
+    // BN8 buys at ascend, after liquidating. Reserving a quote against the same portfolio
+    // every pass stalls trading and can also overwrite the funded Daedalus cash hold.
+    if (resetInfo.currentNode !== 8)
+      currentMoneyReserve = await setReserve(ns, facman.total_rep_cost + facman.total_aug_cost);
 
     // Reaching the donation threshold is its own reset milestone. It must bypass the ordinary
     // augmentation-count and momentum gates, and can require a soft reset when nothing is affordable yet.
@@ -875,6 +881,19 @@ export async function main(ns) {
 
     const hardCapReached = timeSinceAug >= MAX_AUGMENTATION_WAIT;
     if (pendingAugInclNfCount <= 0) return;
+    if (resetInfo.currentNode === 8 && !installedAugmentations.includes(augTRP)) {
+      // The Red Pill and count milestones were handled above. Do not throw away an
+      // actual invitation or membership, but a distant cash goal cannot defeat the cap.
+      const hold = player.factions.includes("Daedalus") ? "earning Daedalus reputation for The Red Pill"
+        : reservingMoneyForDaedalus ? "securing the funded $100b Daedalus invitation"
+        : !hardCapReached && playerInstalledAugCount >= bitNodeMults.DaedalusAugsRequirement && player.skills.hacking >= 2250
+          ? "trading toward $100b and training toward 2,500 hacking for Daedalus" : "";
+      if (hold) {
+        if (lastResetDecisionLog !== hold) log(ns, `INFO: BN8 installation held: ${hold}.`, true);
+        lastResetDecisionLog = hold;
+        return;
+      }
+    }
     if (goalTimingAvailable) {
       const signature = `${goalDecision.action}:${goalDecision.reason}:${goalDecision.goal ?? ''}`;
       if (signature !== lastResetDecisionLog || Date.now() >= nextResetDecisionLog) {
@@ -949,6 +968,7 @@ export async function main(ns) {
     const totalWorth = player.money + stocksValue;
     // Check for sufficient hacking level before attempting to reserve money
     if (player.skills.hacking < 2500) {
+      disableStockmasterForDaedalus = false;
       return reservingMoneyForDaedalus = false; // Don't reserve money until hack level suffices
     }
     // If we have sufficient augs and hacking, the only requirement left is the money (100b)
@@ -970,12 +990,11 @@ export async function main(ns) {
         await launchScriptHelper(ns, 'stockmaster.js', ['--liquidate-once']);
         await ns.sleep(5000);
       } // else if we don't liquidate stocks, and our money dips below 100E9 again, we can always do it on the next loop
-    } else if (resetInfo.currentNode == 8) {
-      // In BN8, there is nothing worth spending money on when we've met all other Daedalus requirements except the $100b money.
-      // We should immediately set the reserve and wait until we have enough wealth to liquidate stocks and get the invite.
+    } else if (resetInfo.currentNode === 8 && player.money >= moneyReq && 4 in unlockedSFs) {
+      // Hold a funded invitation, never cash that stockmaster still has to earn.
       reservingMoneyForDaedalus = true;
-    } // Cancel the reserve if our money drops below the threshold before getting an invite (due to other scripts not respecting the reserve?)
-    else if (reservingMoneyForDaedalus && totalWorth < moneyReq * 0.999 /* slight buffer to let cash recover */) {
+    } else if (reservingMoneyForDaedalus && (resetInfo.currentNode === 8 || totalWorth < moneyReq * 0.999)) {
+      // Even a small liquidation shortfall needs trading to resume in BN8.
       reservingMoneyForDaedalus = false; // Cancel the hold on funds, and wait for total worth to increase again
       disableStockmasterForDaedalus = false; // Allow stockmaster to be relaunched
       log(ns, `WARN: We previously had sufficient wealth to earn a Daedalus invite (>=${formatMoney(moneyReq)}), ` +
@@ -1012,25 +1031,6 @@ export async function main(ns) {
       if (ratio >= 0.9) {
         return true;
       }
-    }
-    if (!bypassOptimizationDelays && resetInfo.currentNode == 8) { // Many special rules for this special Bitnode
-      if (player.factions.includes("Daedalus")) { // If we've already joined Daedalus
-        // In BN8, large sums of money are hard to accumulate, so if we've made it into Daedalus, but can't purchase TRP rep yet,
-        // remain in the BN until we have enough rep and/or money to buy TRP (Reminder: in BN8, donations are immediately unlocked for all factions)    
-        if (!installedAugmentations.includes(augTRP) && !facmanOutput.affordable_augs.includes(augTRP) && !facmanOutput.awaiting_install_augs.includes(augTRP)) {
-          return true;
-        }
-      } else if (playerInstalledAugCount >= bitNodeMults.DaedalusAugsRequirement && player.skills.hacking >= (2500 * 0.9)) {
-        // If we meet the Daedalus aug count requirement and at least 90% of the required hack level, wait to earn the invite
-        return true;
-      } /*else if (getTimeInAug() > 4 * 60 * 60 * 1000) { // 4 hours = 4hrs/min * 60mins/sec * 60secs/ms * 1000ms
-        // If we've been in BN8 for more than 4 hours, we shouldn't reset unless we're making significant progress towards unlocking Daedalus.
-        // because it takes so long to build up money, and nothing we install will accellerate our earnings in the next augmentation.
-        const augsReadyToInstall = facmanOutput.awaiting_install_count_ex_nf + facmanOutput.affordable_count_ex_nf;
-        if (augsReadyToInstall < 10) { // Heuristic: 10 augs per install means max 3 installs before we meet the Daedalus aug requirement
-          return true;
-        }
-      }*/
     }
     // If we're reserving money because we're close to getting an invite to Daedalus don't reset.
     if (reservingMoneyForDaedalus) {

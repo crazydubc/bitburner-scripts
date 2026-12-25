@@ -210,19 +210,20 @@ export async function main(ns) {
       }
 
       // Sell forecasted-to-underperform shares (worse than some expected return threshold)
-      let sales = 0;
+      let sold = false;
       for (let stk of myStocks) {
         if (stk.absReturn() <= thresholdToSell || stk.bullish() && stk.sharesShort > 0 || stk.bearish() && stk.sharesLong > 0) {
-          if (pre4s && stk.ticksHeld < pre4sMinHoldTime) {
+          const crossed = stk.sharesLong > 0 && stk.sharesShort > 0;
+          if (!crossed && pre4s && stk.ticksHeld < pre4sMinHoldTime) {
             if (!stk.warnedBadPurchase) log(ns, `WARNING: Thinking of selling ${stk.sym} with ER ${formatBP(stk.absReturn())}, but holding out as it was purchased just ${stk.ticksHeld} ticks ago...`);
             stk.warnedBadPurchase = true; // Hack to ensure we don't spam this warning
           } else {
-            sales += await doSellAll(ns, stk);
+            if (await doSellAll(ns, stk)) sold = true;
             stk.warnedBadPurchase = false;
           }
         }
       }
-      if (sales > 0) continue; // If we sold anything, loop immediately (no need to sleep) and refresh stats immediately before making purchasing decisions.
+      if (sold) continue; // Refresh even if a tiny position returned less than the commission.
 
       // If we haven't gone above a certain liquidity threshold, don't attempt to buy more stock
       // Avoids death-by-a-thousand-commissions before we get super-rich, stocks are capped, and this is no longer an issue
@@ -509,6 +510,8 @@ async function doBuy(ns, stk, sharesToBuy) {
   // the additional commission somewhere. So only subtract it from our running profit if this isn't our first purchase of this symbol
   const alreadyOwned = stk.owned();
   let long = stk.bullish();
+  // A reversal can arrive during the minimum hold period, or the sale may have failed.
+  if (long ? stk.sharesShort > 0 : stk.sharesLong > 0) return 0;
   let expectedPrice = long ? stk.ask_price : stk.bid_price; // Depends on whether we will be buying a long or short position
   log(ns, `INFO: ${long ? 'Buying  ' : 'Shorting'} ${formatNumberShort(sharesToBuy, 3, 3).padStart(5)} (` +
     `${stk.maxShares == sharesToBuy + stk.ownedShares() ? '@max shares' : `${formatNumberShort(sharesToBuy + stk.ownedShares(), 3, 3).padStart(5)}/${formatNumberShort(stk.maxShares, 3, 3).padStart(5)}`}) ` +
@@ -535,28 +538,26 @@ async function doBuy(ns, stk, sharesToBuy) {
 }
 
 /** @param {NS} ns
- * Sell our current position in this stock. */
+ * Close one side, unwinding the side against the forecast first on an existing mixed position. */
 async function doSellAll(ns, stk) {
-  let long = stk.sharesLong > 0;
-  if (long && stk.sharesShort > 0) // Detect any issues here - we should always sell one before buying the other.
-    log(ns, `ERROR: Somehow ended up both ${stk.sharesShort} short and ${stk.sharesLong} long on ${stk.sym}`, true, 'error');
+  const long = stk.sharesLong > 0 && (stk.sharesShort === 0 || stk.bearish());
   let expectedPrice = long ? stk.bid_price : stk.ask_price; // Depends on whether we will be selling a long or short position
   let sharesSold = long ? stk.sharesLong : stk.sharesShort;
   let price = mock ? expectedPrice : long ? await sellStockWrapper(ns, stk.sym, sharesSold) : await sellShortWrapper(ns, stk.sym, sharesSold);
+  if (!(price > 0)) {
+    log(ns, `ERROR: Failed to sell ${sharesSold} ${stk.sym} ${long ? 'shares' : 'shorts'} @ ${formatMoney(expectedPrice)}.`, true, 'error');
+    return false;
+  }
   const profit = (long ? stk.sharesLong * (price - stk.boughtPrice) : stk.sharesShort * (stk.boughtPriceShort - price)) - 2 * commission;
   log(ns, `${profit > 0 ? 'SUCCESS' : 'WARNING'}: Sold all ${formatNumberShort(sharesSold, 3, 3).padStart(5)} ${stk.sym.padEnd(5)} ${long ? ' long' : 'short'} positions ` +
     `@ ${formatMoney(price).padStart(9)} for a ` + (profit > 0 ? `PROFIT of ${formatMoney(profit).padStart(9)}` : ` LOSS  of ${formatMoney(-profit).padStart(9)}`) + ` after ${stk.ticksHeld} ticks`,
     noisy, noisy ? (profit > 0 ? 'success' : 'error') : undefined);
-  if (price == 0) {
-    log(ns, `ERROR: Failed to sell ${sharesSold} ${stk.sym} ${long ? 'shares' : 'shorts'} @ ${formatMoney(expectedPrice)} - 0 was returned.`, true, 'error');
-    return 0;
-  } else if (price != expectedPrice) {
+  if (price != expectedPrice) {
     log(ns, `WARNING: Sold ${stk.sym} ${long ? 'shares' : 'shorts'} @ ${formatMoney(price)} but expected ${formatMoney(expectedPrice)} (spread: ${formatMoney(stk.spread)})`, false, 'warning');
-    price = expectedPrice; // Known Bitburner bug for now, sellSort returns "price" instead of "ask_price". Correct this so running profit calcs are correct.
   }
   if (long) stk.sharesLong -= sharesSold; else stk.sharesShort -= sharesSold; // Maintained for mock mode, otherwise, redundant (overwritten at next refresh)
   totalProfit += profit;
-  return price * sharesSold - commission; // Return the amount of money recieved from the transaction
+  return true;
 }
 
 let formatBP = fraction => formatNumberShort(fraction * 100 * 100, 3, 2) + " BP";
