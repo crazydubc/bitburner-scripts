@@ -19,7 +19,10 @@ export async function main(ns) {
     const f = ns.stock?.[fn];
     if (typeof f !== "function") throw new Error(`Invalid stock function: ${String(fn)}`);
 
-    response = await f(...args);
+    // Read an entire market column in the same tick. Never batch orders.
+    if (args.length > 1 && ['getMaxShares', 'getAskPrice', 'getBidPrice', 'getPosition', 'getVolatility', 'getForecast'].includes(fn))
+      response = Object.fromEntries(args.map(symbol => [symbol, f(symbol)]));
+    else response = await f(...args);
   } catch (error) {
     response = `ERROR:${String(error?.stack ?? error)}`;
   }

@@ -64,9 +64,9 @@ assert.equal((await worker({faction:'Tetrads',joined:false,city:'Chongqing'})).w
 assert.equal((await worker({node:4,offer:false,initial:null})).work.crimeType,'Homicide');
 
 // Run the scheduler, wealth checks, installation policy and ascend handoff against one offloaded save.
-function pilot(old=false) {
+function pilot(old=false, installed=30) {
   const src=(old?before:read)('autopilot.js');
-  const live={cash:16e9,stocks:0,elapsed:14_400_000,logs:[],ascends:[],sells:0,reserve:0,
+  const live={cash:16e9,stocks:0,elapsed:14_400_000,logs:[],ascends:[],sells:0,reserve:0,installed,
     factions:[],augs:['BitWire','Cranial Signal Processors - Gen I','DataJack',NEUROFLUX,NEUROFLUX]};
   const ns={getHostname:()=> 'foodnstuff',getScriptName:()=> 'autopilot.js',sleep:async()=>{},
     stock:{has4SData:()=>false},getServerMoneyAvailable:()=>live.cash};
@@ -74,9 +74,10 @@ function pilot(old=false) {
     const resetInfo={currentNode:8,lastAugReset:1000},Date={now:()=>live.elapsed+1000};
     const STAGGER=1000,MAX_AUGMENTATION_WAIT=14_400_000,bitNodeMults={DaedalusAugsRequirement:30,
       FourSigmaMarketDataCost:1,FourSigmaMarketDataApiCost:1,ScriptHackMoneyGain:0,ScriptHackMoney:0.3};
-    const installedAugmentations=Array.from({length:30},(_,i)=>'Installed '+i),playerInstalledAugCount=30,
+    const installedAugmentations=Array.from({length:live.installed},(_,i)=>'Installed '+i),playerInstalledAugCount=live.installed,
       unlockedSFs={4:3},wdHack=null,augTRP='The Red Pill',have4sApi=false,shouldIntelFarm=false,
       resetDecisionState={},factionManagerOutputFile='queue',augMomentum={lastAugCount:0,bestRate:0,nextExpectedAug:0};
+    let lastBn8Investment=-Infinity,nextBn8Progress=0;
     let alreadyJoinedDaedalus=false,autoJoinDaedalusUnavailable=false,reservingMoneyForDaedalus=false,
       disableStockmasterForDaedalus=false,currentMoneyReserve=0,reservedPurchase=0,lastInvestmentDeadline,
       nextInvestmentDeadlineAttempt=0,lastFactionManagerWarning=0,lastResetDecisionLog='',nextResetDecisionLog=0;
@@ -146,4 +147,18 @@ assert.equal(p.live.sells,0,'One combat skill below threshold must prevent liqui
 p.live.skills.agility=1500;
 assert.equal((await p.step()).held,true);
 assert.equal(p.live.sells,1,'All four combat skills meet the alternative Daedalus gate');
+p=pilot(false,97);
+Object.assign(p.live,{cash:4e9,stocks:20.2e9,skills:{hacking:16000,strength:26000,defense:26000,dexterity:26000,agility:26000}});
+await p.step();
+assert.equal(p.live.ascends.length,0,'The four-hour timer must not wipe an active BN8 portfolio');
+assert.equal(p.live.reserve,0,'No unfunded cash lock');
+assert(p.live.logs.some(line=>line.includes('75800000000 to go')));
+p.live.stocks=0;p.live.cash=24.2e9;p.live.elapsed+=60_000;
+await p.step();
+assert.equal(p.live.ascends.length,0,'Allow reinvesting after sales');
+p.live.stocks=75.8e9;
+assert.equal((await p.step()).disabled,true);
+assert.equal(p.live.reserve,100e9,'Protect the full invitation before selling');
+assert.equal(p.live.sells,1);
+assert.equal(p.live.ascends.length,0);
 console.log('Reproduced old BN8 Homicide and false hard-cap loop. Worker, trading budget, liquidation, Daedalus and ascend handoff passed.');

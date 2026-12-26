@@ -75,6 +75,7 @@ export async function main(ns) {
   const augStanek = `Stanek's Gift - Genesis`;
   let player = await getPlayerInfo(ns);
   let alreadyJoinedDaedalus = false, autoJoinDaedalusUnavailable = false, reservingMoneyForDaedalus = false, disableStockmasterForDaedalus = false;
+  let lastBn8Investment = -Infinity, nextBn8Progress = 0;
   let resetInfo = await getReset(ns);
   const automateBn1 = !options['disable-bn1-auto'] && firstBn1(resetInfo);
   let dictOwnedSourceFiles = await getActiveSourceFiles(ns, false);
@@ -213,11 +214,12 @@ export async function main(ns) {
     },
     {
       name: "stockmaster.js",
-      shouldRun: () => 
+      // In BN8, keep a buffer without waiting for 40% cash to reinvest.
+      shouldRun: () =>
         !disableStockmasterForDaedalus &&
         (reqRam(3000) || !shouldImproveHacking(ns)) &&
         (getTimeInAug() > 20000 || resetInfo.currentNode == 8),
-      args: () => []
+      args: () => resetInfo.currentNode === 8 ? ['--fracB', 0.12, '--fracH', 0.05] : []
     },
     {
       name: "bladeburner.js",
@@ -858,6 +860,23 @@ export async function main(ns) {
     if (resetInfo.currentNode !== 8)
       currentMoneyReserve = await setReserve(ns, facman.total_rep_cost + facman.total_aug_cost);
 
+    const hardCapReached = timeSinceAug >= MAX_AUGMENTATION_WAIT;
+    if (resetInfo.currentNode === 8 && !installedAugmentations.includes(augTRP)) {
+      // An install discards the portfolio. Protect a viable market run even past
+      // the timer, including the cash interval between selling and reinvesting.
+      const trading = Date.now() - lastBn8Investment < 75 * 6_000;
+      const hold = player.factions.includes("Daedalus") ? "earning Daedalus reputation for The Red Pill"
+        : reservingMoneyForDaedalus ? "securing the funded $100b Daedalus invitation"
+        : trading || (!hardCapReached && playerInstalledAugCount >= bitNodeMults.DaedalusAugsRequirement &&
+            (player.skills.hacking >= 2250 || lowestCombatSkill(player) >= 1500))
+          ? "trading toward the $100b Daedalus invitation" : "";
+      if (hold) {
+        if (lastResetDecisionLog !== hold) log(ns, `INFO: BN8 installation held: ${hold}.`, true);
+        lastResetDecisionLog = hold;
+        return;
+      }
+    }
+
     // Reaching the donation threshold is its own reset milestone. It must bypass the ordinary
     // augmentation-count and momentum gates, and can require a soft reset when nothing is affordable yet.
     if (readyDonationFavor.length > 0) {
@@ -869,22 +888,7 @@ export async function main(ns) {
       return await installAugs(ns, true, { ...installationDetails, reason: 'donation-favor' });
     }
 
-    const hardCapReached = timeSinceAug >= MAX_AUGMENTATION_WAIT;
     if (pendingAugInclNfCount <= 0) return;
-    if (resetInfo.currentNode === 8 && !installedAugmentations.includes(augTRP)) {
-      // The Red Pill and count milestones were handled above. Do not throw away an
-      // actual invitation or membership, but a distant cash goal cannot defeat the cap.
-      const hold = player.factions.includes("Daedalus") ? "earning Daedalus reputation for The Red Pill"
-        : reservingMoneyForDaedalus ? "securing the funded $100b Daedalus invitation"
-        : !hardCapReached && playerInstalledAugCount >= bitNodeMults.DaedalusAugsRequirement &&
-            (player.skills.hacking >= 2250 || lowestCombatSkill(player) >= 1500)
-          ? "trading toward the $100b Daedalus invitation" : "";
-      if (hold) {
-        if (lastResetDecisionLog !== hold) log(ns, `INFO: BN8 installation held: ${hold}.`, true);
-        lastResetDecisionLog = hold;
-        return;
-      }
-    }
     if (goalTimingAvailable) {
       const signature = `${goalDecision.action}:${goalDecision.reason}:${goalDecision.goal ?? ''}`;
       if (signature !== lastResetDecisionLog || Date.now() >= nextResetDecisionLog) {
@@ -948,6 +952,8 @@ export async function main(ns) {
     // See if we've already joined this faction
     if (player.factions.includes("Daedalus")) return markDaedalusJoined();
     const moneyReq = 100E9;
+    // The player snapshot can predate a trade during scanning. Don't count its cash twice.
+    if (resetInfo.currentNode === 8) player = {...player, money: getPlayerMoney(ns)};
     // If we've previously set a flag to wait for the daedalus invite and reserve money, try to speed-along joining them
     if (reservingMoneyForDaedalus && player.money >= moneyReq) { // If our cash has dipped below the threshold again, we may need to take action below
       const joined = await singRun(ns, 'joinFaction', "Daedalus"); // Note, we should have already checked that we have SF4 access before reserving money
@@ -963,9 +969,19 @@ export async function main(ns) {
       disableStockmasterForDaedalus = false;
       return reservingMoneyForDaedalus = false;
     }
-    // If we have sufficient augs and skills, the only requirement left is the money (100b)
+    if (resetInfo.currentNode === 8) {
+      // Below the reserve with no earning positions, allow the normal recovery reset.
+      if (stocksValue > 0 && totalWorth > 8e9) lastBn8Investment = Date.now();
+      if (totalWorth < moneyReq && Date.now() >= nextBn8Progress) {
+        log(ns, `BN8 Daedalus: ${formatMoney(player.money)} cash + ${formatMoney(stocksValue)} stocks = ` +
+          `${formatMoney(totalWorth)}/$100b. ${formatMoney(moneyReq - totalWorth)} to go (${have4sApi ? '4S' : 'pre-4S'}).`);
+        nextBn8Progress = Date.now() + 5 * 60_000;
+      }
+      if (totalWorth >= moneyReq && 4 in unlockedSFs && currentMoneyReserve !== moneyReq)
+        currentMoneyReserve = await setReserve(ns, moneyReq);
+    }
     // If our net worth is sufficient, reserve our money and liquidate stocks if necessary until we get the invite
-    if (player.money < moneyReq && totalWorth > moneyReq * 1.001 /* slight buffer to account for timing issues */) {
+    if (player.money < moneyReq && (resetInfo.currentNode === 8 ? totalWorth >= moneyReq : totalWorth > moneyReq * 1.001)) {
       // Note: Without SF4, we have no way of knowing how many augmentations we own, so we should probably
       //       never reserve money in case this requirement is not met, or we're potentially just wasting money
       if (!(4 in unlockedSFs)) {

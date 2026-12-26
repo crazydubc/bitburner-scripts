@@ -127,6 +127,7 @@ export async function main(ns) {
   let myStocks = [], allStocks = [];
   let player = await getPlayerInfo(ns);
   resetInfo = await getReset(ns);
+  const wallStreet = resetInfo.currentNode === 8;
 
   if (!hasTixApiAccess) { // You cannot use the stockmaster until you have API access
     if (options['disable-purchase-tix-api'])
@@ -201,7 +202,7 @@ export async function main(ns) {
       const thresholdToBuy = pre4s ? options['pre-4s-buy-threshold-return'] : options['buy-threshold'];
       const thresholdToSell = pre4s ? options['pre-4s-sell-threshold-return'] : options['sell-threshold'];
       if (myStocks.length > 0)
-        doStatusUpdate(ns, allStocks, myStocks, hudElement);
+        doStatusUpdate(ns, allStocks, myStocks, hudElement, wallStreet ? playerStats.money : null, pre4s);
       else if (hudElement) hudElement.innerText = "$0.000 ";
       if (pre4s && allStocks[0].priceHistory.length < minTickHistory) {
         log(ns, `Building a history of stock prices (${allStocks[0].priceHistory.length}/${minTickHistory})...`);
@@ -225,20 +226,44 @@ export async function main(ns) {
       }
       if (sold) continue; // Refresh even if a tiny position returned less than the commission.
 
+      const canTrade = ns.getMoneySources().sinceInstall?.casino >= 10e9;
+      // Before a confirmed cycle, allow a limited payback window. Ten ticks alone
+      // cannot clear the default ten-tick pre-4S blackout, even after warm-up.
+      const horizon = marketCycleDetected ? (inversionAgreementThreshold <= 8 ? 20 :
+        inversionAgreementThreshold <= 10 ? 30 : marketCycleLength) : wallStreet ? (pre4s ? 20 : 30) : 10;
+      const ticksLeft = wallStreet && !marketCycleDetected ? horizon : Math.min(horizon, marketCycleLength - detectedCycleTick);
+      const buyRoom = stk => maxHoldings * (diversification + stk.spread_pct) - stk.positionValue() * (1.01 + stk.spread_pct);
+
+      // With known 4S forecasts, release a weak position only for a better order with
+      // room for the proceeds. Require a margin beyond the new spread and both fees.
+      if (wallStreet && !pre4s && canTrade && myStocks.length && playerStats.money / corpus <= fracB &&
+          playerStats.money >= reserve) {
+        const weak = myStocks.reduce((a, b) => a.absReturn() < b.absReturn() ? a : b);
+        const release = weak.positionValue() - commission;
+        const reinvest = Math.min(release, maxHoldings - holdings + release);
+        if (playerStats.money + release > corpus * fracB && reinvest > 0 && allStocks.some(stk =>
+          stk !== weak && (!disableShorts || stk.bullish()) && stk.absReturn() > thresholdToBuy &&
+          stk.blackoutWindow() < ticksLeft && buyRoom(stk) >= release &&
+          (stk.maxShares - stk.ownedShares()) * stk.bid_price >= release &&
+          reinvest * (stk.absReturn() * ticksLeft - stk.spread_pct * 2) - release * weak.absReturn() * ticksLeft > 2 * commission)) {
+          if (await doSellAll(ns, weak)) continue;
+        }
+      }
+
       // If we haven't gone above a certain liquidity threshold, don't attempt to buy more stock
       // Avoids death-by-a-thousand-commissions before we get super-rich, stocks are capped, and this is no longer an issue
       // BUT may mean we miss striking while the iron is hot while waiting to build up more funds.
-      if (playerStats.money / corpus > fracB && ns.getMoneySources().sinceInstall?.casino >= 10e9) {
+      if (playerStats.money / corpus > fracB && canTrade) {
         // Compute the cash we have to spend (such that spending it all on stock would bring us down to a liquidity of fracH)
         let cash = Math.min(playerStats.money - reserve, maxHoldings - holdings);
-        // If we haven't detected the market cycle (or haven't detected it reliably), assume it might be quite soon and restrict bets to those that can turn a profit in the very-near term.
-        const estTick = Math.max(detectedCycleTick, marketCycleLength - (!marketCycleDetected ? 10 : inversionAgreementThreshold <= 8 ? 20 : inversionAgreementThreshold <= 10 ? 30 : marketCycleLength));
+        // A narrow spread can pay back quickly but earn little over the rest of a cycle.
+        const upside = stk => stk.absReturn() * ticksLeft - stk.spread_pct;
         // Buy shares with cash remaining in hand if exceeding some buy threshold. Prioritize targets whose expected return will cover the ask/bit spread the soonest
-        for (const stk of allStocks.sort(purchaseOrder)) {
+        for (const stk of allStocks.sort(wallStreet && !pre4s ? (a, b) => upside(b) - upside(a) : purchaseOrder)) {
           if (cash <= 0) break; // Break if we are out of money (i.e. from prior purchases)
           // Do not purchase a stock if it is not forecasted to recover from the ask/bid spread before the next market cycle and potential probability inversion
-          if (stk.blackoutWindow() >= marketCycleLength - estTick) continue;
-          if (pre4s && (Math.max(pre4sMinHoldTime, pre4sMinBlackoutWindow) >= marketCycleLength - estTick)) continue;
+          if (stk.blackoutWindow() >= ticksLeft) continue;
+          if (pre4s && Math.max(pre4sMinHoldTime, pre4sMinBlackoutWindow) >= ticksLeft) continue;
           // Skip if we already own all possible shares in this stock, or if the expected return is below our threshold, or if shorts are disabled and stock is bearish
           if (stk.ownedShares() == stk.maxShares || stk.absReturn() <= thresholdToBuy || (disableShorts && stk.bearish())) continue;
           // If pre-4s, do not purchase any stock whose last inversion was too recent, or whose probability is too close to 0.5
@@ -246,13 +271,13 @@ export async function main(ns) {
 
           // Enforce diversification: Don't hold more than x% of our portfolio as a single stock (as corpus increases, this naturally stops being a limiter)
           // Inflate our budget / current position value by a factor of stk.spread_pct to avoid repeated micro-buys of a stock due to the buy/ask spread making holdings appear more diversified after purchase
-          let budget = Math.min(cash, maxHoldings * (diversification + stk.spread_pct) - stk.positionValue() * (1.01 + stk.spread_pct))
+          let budget = Math.min(cash, buyRoom(stk));
           let purchasePrice = stk.bullish() ? stk.ask_price : stk.bid_price; // Depends on whether we will be buying a long or short position
           let affordableShares = Math.floor((budget - commission) / purchasePrice);
           let numShares = Math.min(stk.maxShares - stk.ownedShares(), affordableShares);
           if (numShares <= 0) continue;
           // Don't buy fewer shares than can beat the comission before the next stock market cycle (after covering the spread), lest the position reverse before we break-even.
-          let ticksBeforeCycleEnd = marketCycleLength - estTick - stk.timeToCoverTheSpread();
+          let ticksBeforeCycleEnd = ticksLeft - stk.timeToCoverTheSpread();
           if (ticksBeforeCycleEnd < 1) continue; // We're cutting it too close to the market cycle, position might reverse before we break-even on commission
           let estEndOfCycleValue = numShares * purchasePrice * ((stk.absReturn() + 1) ** ticksBeforeCycleEnd - 1); // Expected difference in purchase price and value at next market cycle end
           let owned = stk.ownedShares() > 0;
@@ -261,7 +286,7 @@ export async function main(ns) {
               `(${(100 * stk.positionValue() / maxHoldings).toFixed(1)}% of corpus, capped at ${(diversification * 100).toFixed(1)}% by --diversification).\n`) +
               `Despite attractive ER of ${formatBP(stk.absReturn())}, ${owned ? 'more ' : ''}${stk.sym} was not bought. ` +
               `\nBudget: ${formatMoney(budget)} can only buy ${numShares.toLocaleString('en')} ${owned ? 'more ' : ''}shares @ ${formatMoney(purchasePrice)}. ` +
-              `\nGiven an estimated ${marketCycleLength - estTick} ticks left in market cycle, less ${stk.timeToCoverTheSpread().toFixed(1)} ticks to cover the spread (${(stk.spread_pct * 100).toFixed(2)}%), ` +
+              `\nGiven an estimated ${ticksLeft} ticks left in market cycle, less ${stk.timeToCoverTheSpread().toFixed(1)} ticks to cover the spread (${(stk.spread_pct * 100).toFixed(2)}%), ` +
               `remaining ${ticksBeforeCycleEnd.toFixed(1)} ticks would only generate ${formatMoney(estEndOfCycleValue)}, which is less than 2x commission (${formatMoney(2 * commission, 3)})`);
           else
             cash -= await doBuy(ns, stk, numShares);
@@ -296,6 +321,20 @@ function getTimeInBitnode() { return Date.now() - resetInfo.lastNodeReset; }
 let purchaseOrder = (a, b) => (Math.ceil(a.timeToCoverTheSpread()) - Math.ceil(b.timeToCoverTheSpread())) || (b.absReturn() - a.absReturn());
 
 export async function buildLib(ns, items, cmd) {
+  if (items.length > 1 && ['getMaxShares', 'getAskPrice', 'getBidPrice', 'getPosition', 'getVolatility', 'getForecast'].includes(cmd)) {
+    const values = await stockRun(ns, cmd, ...items);
+    if (values && typeof values === 'object' && !Array.isArray(values)) {
+      if (!items.every(sym => Object.hasOwn(values, sym))) throw new Error(`Incomplete stock.${cmd} response`);
+      return values;
+    }
+    // During a rolling update a legacy home helper may return only the first symbol.
+    if (typeof values === 'number' || Array.isArray(values))
+      return {[items[0]]: values, ...await readIndividually(ns, items.slice(1), cmd)};
+  }
+  return readIndividually(ns, items, cmd);
+}
+
+async function readIndividually(ns, items, cmd) {
   let ret = {};
   for (const item of items) {
     const val = await stockRun(ns, cmd, item);
@@ -572,7 +611,7 @@ let log = (ns, message, tprint = false, toastStyle = "") => {
   return lastLog = message;
 }
 
-function doStatusUpdate(ns, stocks, myStocks, hudElement = null) {
+function doStatusUpdate(ns, stocks, myStocks, hudElement = null, cash = null, pre4s = false) {
   let maxReturnBP = 10000 * Math.max(...myStocks.map(s => s.absReturn())); // The largest return (in basis points) in our portfolio
   let minReturnBP = 10000 * Math.min(...myStocks.map(s => s.absReturn())); // The smallest return (in basis points) in our portfolio
   let est_holdings_cost = myStocks.reduce((sum, stk) => sum + (stk.owned() ? commission : 0) +
@@ -582,6 +621,7 @@ function doStatusUpdate(ns, stocks, myStocks, hudElement = null) {
     (myStocks.length == 0 ? '' : `(ER ${minReturnBP.toFixed(1)}-${maxReturnBP.toFixed(1)} BP) `) +
     `Profit: ${formatMoney(totalProfit, 3)} Holdings: ${formatMoney(liquidation_value, 3)} (Cost: ${formatMoney(est_holdings_cost, 3)}) ` +
     `Net: ${formatMoney(totalProfit + liquidation_value - est_holdings_cost, 3)}`
+  if (cash !== null) status += ` | ${pre4s ? 'Pre-4S' : '4S'} cash + sale: ${formatMoney(cash + liquidation_value, 3)}`;
   log(ns, status);
   if (hudElement) hudElement.innerText = formatMoney(liquidation_value, 6, 3);
 }

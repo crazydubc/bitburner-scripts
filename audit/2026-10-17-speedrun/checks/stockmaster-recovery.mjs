@@ -40,7 +40,7 @@ function trader(flags={},code=current) {
   const bindings={getConfiguration:(_,schema)=>({...Object.fromEntries(structuredClone(schema)),...flags}),
     getActiveSourceFiles:async()=>({8:3}),getBNMults:async()=>({FourSigmaMarketDataCost:1,FourSigmaMarketDataApiCost:1}),
     getReserve:async()=>live.reserve,hasTixApi:async()=>h.Player.hasTixApiAccess,
-    getPlayerInfo:async()=>({money:live.money}),getReset:async()=>({lastNodeReset:0}),findPids:async()=>live.peers,
+    getPlayerInfo:async()=>({money:live.money}),getReset:async()=>({currentNode:live.node,lastNodeReset:0}),findPids:async()=>live.peers,
     formatMoney:String,formatNumberShort:String,formatDuration:String,Date:{now:()=>h.state.now},
     document:{getElementById:()=>hud},
     purchase:async(_,namespace,method,args)=>{
@@ -118,6 +118,10 @@ assert.equal(t.h.market[t.live.trades[0][1]].playerShares,t.live.trades[0][2]);
 
 // Failed buys (throw or zero) do not book a fictitious commission; a successful add-on does.
 const stocks=await t.api.initAllStocks(t.ns);await t.api.refresh(t.ns,true,stocks,[]);
+const offset=t.h.calls.length;
+await t.api.refresh(t.ns,true,stocks,[]);
+assert.equal(t.h.calls.slice(offset).filter(([file])=>file==='bin/stockRun.js').length,5,
+  'One process per stock field, not per symbol');
 const owned=stocks.find(stk=>stk.owned());t.live.beforeTrade=()=>{throw Error('stock.getPurchaseCost: Invalid stock symbol: ECP');};
 const priorProfit=t.api.profit();await assert.rejects(t.api.doBuy(t.ns,owned,1),/Invalid stock symbol/);
 assert.equal(t.api.profit(),priorProfit);
@@ -187,6 +191,24 @@ for(const [casino,reserve] of [[0,8e9],[10e9,30e9],[10e9,8e9]]) {
   const before=await healthy(baseline,casino,reserve),after=await healthy(current,casino,reserve);
   assert.deepEqual(after,before);
   assert.equal(after.trades.length>0,casino===10e9&&reserve===8e9);
+}
+
+// 4S in BN8: test the portfolio shift at a 0.9 BP weak forecast and a 25.9 BP replacement.
+for (const [casino,reserve,spread,shouldSwitch] of [
+  [10e9,0,1,true],[0,0,1,false],[10e9,100e9,1,false],[10e9,0,6,false],
+]) {
+  const f=trader({fracB:0.12,fracH:0.05});
+  f.populate();f.h.Player.has4SDataTixApi=true;
+  Object.assign(f.live,{node:8,money:1e9,casino,reserve});
+  for (const s of Object.values(f.h.market)) {s.mv=1;s.otlkMag=0;}
+  for (const sym of ['ECP','BLD','CLRK','FSIG'])
+    Object.assign(f.h.market[sym],{playerShares:50e6,playerAvgPx:100,otlkMag:sym==='ECP'?0.9:23});
+  Object.assign(f.h.market.MGCP,{otlkMag:25.9,getAskPrice:()=>100+spread});
+  stopAtNormalTick(f);await bounded(f);
+  if (shouldSwitch) {
+    assert.deepEqual(f.live.trades.slice(0,2).map(t=>t.slice(0,2)),[['sellStock','ECP'],['buyStock','MGCP']]);
+    assert(f.live.logs.some(s=>s.includes('4S cash + sale:')));
+  } else assert.equal(f.live.trades.length,0,'Respect the casino, cash hold and cost of switching');
 }
 
 // Mock short holdings survive refresh, without real purchases or sales.

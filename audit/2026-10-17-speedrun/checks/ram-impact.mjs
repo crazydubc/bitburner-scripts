@@ -81,7 +81,7 @@ const targets=['git-pull.js','dev.js','hacks.js','bn1-auto.js','bn1-casino.js','
   'bladeburner.js','work-for-faction2.js','farm-intel.js','bin/intel-farm-state.js',
   'bin/getHackP.js','bin/getGrowThreads.js','bin/serverRun.js','bin/getbnmultis.js','bin/singRun.js','bin/singReadMany.js','bin/corpRun.js','bin/reserve.js',
   'bin/sync-script-config.js','bin/purchase.js','bin/terminate-rpc.js','bin/getBackdoorTime.js',
-  'bin/share.js','bin/share-context.js','bin/getStockValue.js','bin/getGoSnapshot.js','bin/go-context.js','bin/getHacknetPayoff.js','bin/run-log.js','bin/go-stats.js',
+  'bin/share.js','bin/share-context.js','bin/getStockValue.js','bin/stockRun.js','bin/getGoSnapshot.js','bin/go-context.js','bin/getHacknetPayoff.js','bin/run-log.js','bin/go-stats.js',
   'bin/bribe-faction.js','infiltrate.js','bin/infiltration-control.js','bin/infiltration-locations.js',
   'Tasks/backdoor-all-servers.js','Tasks/backdoor-all-servers.js.backdoor-one.js','Tasks/contractor.js.solver.js'];
 for(const file of targets.filter(file => !process.env.AUDIT_RAM_TARGETS || process.env.AUDIT_RAM_TARGETS.split(',').includes(file))) {
