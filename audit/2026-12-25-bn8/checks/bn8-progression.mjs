@@ -97,7 +97,7 @@ function pilot(old=false) {
     ${section(src,'  async function manageReservedMoney(','  async function checkOnRunningScripts(')}
     ${section(src,'  function updateAugMomentum(','  /** Logic to determine whether we should keep running')}
     return async ()=>{
-      const player={money:live.cash,factions:live.factions,skills:{hacking:2600}};
+      const player={money:live.cash,factions:live.factions,skills:live.skills??{hacking:2600}};
       await manageReservedMoney(ns,player,live.stocks??0);
       await checkOnDaedalusStatus(ns,player,live.stocks);
       await maybeInstallAugmentations(ns,player,live.stocks!==null);
@@ -139,4 +139,11 @@ assert.equal((await p.step()).held,false);
 assert.equal(p.live.ascends.length,0,'Do not drop a funded membership before The Red Pill');
 p.live.augs=['The Red Pill'];
 await p.step();assert.equal(p.live.ascends.length,1);
+p=pilot();p.live.cash=16e9;p.live.stocks=85e9;p.live.elapsed=600_000;
+p.live.skills={hacking:900,strength:2000,defense:1500,dexterity:1500,agility:1499};
+assert.equal((await p.step()).held,false);
+assert.equal(p.live.sells,0,'One combat skill below threshold must prevent liquidation');
+p.live.skills.agility=1500;
+assert.equal((await p.step()).held,true);
+assert.equal(p.live.sells,1,'All four combat skills meet the alternative Daedalus gate');
 console.log('Reproduced old BN8 Homicide and false hard-cap loop. Worker, trading budget, liquidation, Daedalus and ascend handoff passed.');

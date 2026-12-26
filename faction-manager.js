@@ -19,7 +19,6 @@ const default_desired_augs = ["CashRoot Starter Kit"] // By default, mark these 
 const potentialGangFactions = ["Slum Snakes", "Tetrads", "The Black Hand", "The Syndicate", "The Dark Army", "Speakers for the Dead"];
 const default_hidden_stats = ['bladeburner', 'hacknet']; // Hide from the summary table by default because they clearly all come from one faction.
 const output_file = "/Temp/affordable-augs.txt"; // Temp file produced for autopilot.js to relay information about current owned & affordable augs.
-const staneksGift = "Stanek's Gift - Genesis";
 const factionsWithoutDonation = FACTIONS_WITHOUT_DONATIONS; // Not allowed to donate to these factions for rep
 
 // Factors used in calculations
@@ -238,7 +237,7 @@ export async function main(ns) {
   // Create the table of all augmentations, and the breakdown of what we can afford
   await manageUnownedAugmentations(ns, omitAugs);
 
-  if (options.purchase && ownedAugmentations.length <= 1 && 13 in ownedSourceFiles && !ownedAugmentations.includes(staneksGift) && !options['ignore-stanek'])
+  if (options.purchase && 13 in effectiveSourceFiles && ownedAugmentations.every(name => name === strNF) && !options['ignore-stanek'])
     log(ns, `WARNING: You have not yet accepted Stanek's Gift from the church in Chongqing. Purchasing augs will ` +
       `prevent you from doing so for the rest of this BN. (Run with '--ignore-stanek' to bypass this warning.)`, true);
   else if (options.purchase && purchaseableAugs) {

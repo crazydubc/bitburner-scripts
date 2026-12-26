@@ -94,7 +94,6 @@ export async function main(ns) {
   let playerInstalledAugCount;
   let nextRecommendedBn;
   let have4sApi;
-  let acceptedStanek = false;
   let reservedPurchase = 0;
   let currentMoneyReserve = await getReserve(ns);
   let wdHack = null;
@@ -381,6 +380,14 @@ export async function main(ns) {
       if (!bn1Automatic) log(ns, 'Manual steps: work for factions, buy/install useful augmentation bundles, then restart automation. ' +
         'For first-BN1 prompts, run bn1-guide.js. After BN1.1, complete BN4.1–4.3 for Singularity automation.', true);
     }
+    // Claim Genesis before starting the kernel or any helper that can queue an augmentation.
+    await maybeAcceptStaneksGift(ns);
+    if (resetInfo.currentNode === 8 && 4 in unlockedSFs && !installedAugmentations.includes(augTRP) &&
+        !player.factions.includes("Daedalus")) {
+      log(ns, `BN8 Daedalus: ${playerInstalledAugCount}/${bitNodeMults.DaedalusAugsRequirement} installed, ` +
+        `${formatMoney(player.money)}/$100b cash (stocks count after sale), ` +
+        `${player.skills.hacking}/2500 hacking or ${lowestCombatSkill(player)}/1500 lowest combat skill.`, true);
+    }
     const runLog = await recordBnStart(ns, currBN, {route: options['bn-route']});
     printBnRunSummary(ns, 25, runLog);
     const next = selectNextBitNode(dictOwnedSourceFiles, resetInfo.currentNode, route);
@@ -426,7 +433,6 @@ export async function main(ns) {
     const finish = await checkIfBnIsComplete(ns);
     if (finish === 'sleeve-study') waitingForFinalStudy = true;
     else if (finish === true) waitingForFinalStudy = false;
-    await maybeAcceptStaneksGift(ns);
     const runningScripts = getRunningScriptNames(ns, servers);
     await checkOnRunningScripts(ns, runningScripts);
     await runPeriodicScripts(ns, runningScripts);
@@ -500,37 +506,21 @@ export async function main(ns) {
       }
     }
   }
-  /** Accept Stanek's gift immediatel  at the start of the BN (as opposed to just before the first install)
-   * if it looks like it will scale w   .
-   * @param {NS} ns*/
+  /** Accept Stanek's Gift while eligible. BN8's minimum grid still fits a hacking fragment. */
   async function maybeAcceptStaneksGift(ns) {
-    // Look for any reason not to accept stanek's gift (do the quickest checks first)
-    if (acceptedStanek || resetInfo.currentNode === 8) return;
-    // Don't get Stanek's gift too early if its size is reduced in this BN
-    //if (bitNodeMults.StaneksGiftExtraSize < 0) return;
-    // If Stanek's gift size isn't reduced, but is penalized, don't get it too early 
-    //if (bitNodeMults.StaneksGiftExtraSize == 0 && bitNodeMults.StaneksGiftPowerMultiplier < 1) return;
-    // Otherwise, it is not penalized in any way, it's probably safe to get it immediately despite the 10% penalty to all stats
-    // If we won't have access to Stanek yet, skip this
     if (!(13 in unlockedSFs)) return;
-    // If we've already accepted Stanek's gift (Genesis aug is installed), skip
-    if (installedAugmentations.includes(augStanek)) {
-      acceptedStanek = true;
-    }
-    // If we have more than Neuroflux (aug) installed, we won't be allowed to accept the gift (but we can try)
-    if (installedAugmentations.length > 1)
-      log(ns, `WARNING: We think it's a good idea to accept Stanek's Gift, but it appears to be too late - other augmentations have been installed. Trying Anyway...`);
-    // Use the API to accept Stanek's gift
-    if (!acceptedStanek) {
-      if (await stanekRun(ns, 'acceptGift')) {
-        log(ns, `SUCCESS: Accepted Stanek's Gift!`, true, 'success');
-        installedAugmentations.push(augStanek); // Manually add Genesis to installed augmentations so checkOnRunningScripts picks up on the change.
-      } else
-        log(ns, `WARNING: autopilot.js tried to accepted Stanek's Gift, but was denied.`, true, 'warning');
+    const installed = 4 in unlockedSFs ? installedAugmentations : [...resetInfo.ownedAugs.keys()];
+    if (!installed.includes(augStanek)) {
+      // The API also checks queued purchases. Only NeuroFlux is exempt.
+      if (installed.some(name => name !== NEUROFLUX) || await stanekRun(ns, 'acceptGift') !== true) {
+        log(ns, "Church of the Machine God unavailable this BitNode. Continuing without Stanek's Gift.");
+        return;
+      }
+      installedAugmentations.push(augStanek);
+      if (4 in unlockedSFs) playerInstalledAugCount = installedAugmentations.length;
+      log(ns, "Joined the Church of the Machine God and installed Stanek's Gift - Genesis.", true, 'success');
     }
     await runScriptSomewhere(ns, 'stanek.js', false, []);
-    // Whether we succeded or failed, don't try again - if we're denied entry (due to having an augmentation) we will never be allowed in
-    acceptedStanek = true;
   }
   /** Checks if the BN is complete
      @param {NS} ns */
@@ -886,8 +876,9 @@ export async function main(ns) {
       // actual invitation or membership, but a distant cash goal cannot defeat the cap.
       const hold = player.factions.includes("Daedalus") ? "earning Daedalus reputation for The Red Pill"
         : reservingMoneyForDaedalus ? "securing the funded $100b Daedalus invitation"
-        : !hardCapReached && playerInstalledAugCount >= bitNodeMults.DaedalusAugsRequirement && player.skills.hacking >= 2250
-          ? "trading toward $100b and training toward 2,500 hacking for Daedalus" : "";
+        : !hardCapReached && playerInstalledAugCount >= bitNodeMults.DaedalusAugsRequirement &&
+            (player.skills.hacking >= 2250 || lowestCombatSkill(player) >= 1500)
+          ? "trading toward the $100b Daedalus invitation" : "";
       if (hold) {
         if (lastResetDecisionLog !== hold) log(ns, `INFO: BN8 installation held: ${hold}.`, true);
         lastResetDecisionLog = hold;
@@ -937,12 +928,13 @@ export async function main(ns) {
     disableStockmasterForDaedalus = false;
     return true;
   }
-  /** Logic run periodically to if     e is anything we can do to speed al  g earnin  a Daedalus invite
-     * @param {NS} ns
-     * @param       r} player **/
+  function lowestCombatSkill({skills}) {
+    return Math.min(skills.strength ?? 0, skills.defense ?? 0, skills.dexterity ?? 0, skills.agility ?? 0);
+  }
+
   async function checkOnDaedalusStatus(ns, player, stocksValue) {
     // Early exit conditions, if we Daedalus is not (or is no longer) a concern for this reset
-    if (alreadyJoinedDaedalus | autoJoinDaedalusUnavailable) return;
+    if (alreadyJoinedDaedalus || autoJoinDaedalusUnavailable) return;
     // If we've already installed the red pill we no longer nee     try to join this      on.
     // Even without SF4, we can "deduce" whether we've installed TRP by checking whether w0r1d_d43m0n has a non-zero hack level
     if (installedAugmentations.includes(augTRP) || (wdHack != null && Number.isFinite(wdHack) && wdHack > 0))
@@ -966,19 +958,19 @@ export async function main(ns) {
     if (stocksValue === null) return;
     // Remaining logic below is for rushing a Daedalus invite in the current reset
     const totalWorth = player.money + stocksValue;
-    // Check for sufficient hacking level before attempting to reserve money
-    if (player.skills.hacking < 2500) {
+    // In BN8 the crime route can meet the alternative skill requirement first.
+    if (player.skills.hacking < 2500 && (resetInfo.currentNode !== 8 || lowestCombatSkill(player) < 1500)) {
       disableStockmasterForDaedalus = false;
-      return reservingMoneyForDaedalus = false; // Don't reserve money until hack level suffices
+      return reservingMoneyForDaedalus = false;
     }
-    // If we have sufficient augs and hacking, the only requirement left is the money (100b)
+    // If we have sufficient augs and skills, the only requirement left is the money (100b)
     // If our net worth is sufficient, reserve our money and liquidate stocks if necessary until we get the invite
     if (player.money < moneyReq && totalWorth > moneyReq * 1.001 /* slight buffer to account for timing issues */) {
       // Note: Without SF4, we have no way of knowing how many augmentations we own, so we should probably
       //       never reserve money in case this requirement is not met, or we're potentially just wasting money
       if (!(4 in unlockedSFs)) {
         log(ns, `SUCCESS: ${player.money < moneyReq ? "If you sell your stocks, y" : "Y"}ou should have enough money ` +
-          `(>=${formatMoney(moneyReq)}) and a sufficiently high hack level (>=${2500}) to get an invite from the faction Daedalus. ` +
+          `(>=${formatMoney(moneyReq)}) and sufficient skills to get an invite from the faction Daedalus. ` +
           `Before you attempt this though, ensure you have ${bitNodeMults.DaedalusAugsRequirement} ` +
           `augmentations installed (scripts cannot check this without SF4).`, true, 'success');
         return autoJoinDaedalusUnavailable = true; // We won't show this again.

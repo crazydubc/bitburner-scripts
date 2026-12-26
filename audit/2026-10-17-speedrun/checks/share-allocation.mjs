@@ -237,7 +237,8 @@ shares=0;await shareMain({args:['--owner',7],isRunning:()=>false,share:async()=>
 const source=readFileSync(new URL('../../../kernel.js',import.meta.url),'utf8');
 const transport=`
   const getConfiguration=(ns,schema)=>({...Object.fromEntries(schema),'share-mode':ns.audit.mode??'auto','max-batches':ns.audit.batchLimit??99999});
-  const log=()=>{},getErrorInfo=String,getReset=async ns=>({currentNode:ns.audit.node}),getPlayerInfo=async()=>({skills:{hacking:100}});
+  const log=()=>{},getErrorInfo=String,getReset=async ns=>({currentNode:ns.audit.node,
+    ownedAugs:new Map([[ns.audit.locked?'BitWire':"Stanek's Gift - Genesis",1]])}),getPlayerInfo=async()=>({skills:{hacking:100}});
   const getOptimalTarget=async()=>({hostname:'n00dles',hackDifficulty:1,minDifficulty:1,moneyAvailable:1e6});
   const getServ=getOptimalTarget,getServers=async ns=>{ns.audit.census();return ns.audit.servers();};
   const getServerAvailRam=async(ns,host)=>ns.getServerMaxRam(host)-ns.getServerUsedRam(host),getServerMaxRam=async(ns,host)=>ns.getServerMaxRam(host);
@@ -292,17 +293,21 @@ assert(calculations>=4);assert(h.launches.filter(p=>p.file===SHARE_WORKER&&p.hos
 assert.equal(h.workers().length,0);onExit();assert.equal(h.errors.length,0);
 }
 
-// With sharing disabled and an empty Stanek gift, keep waiting for the batch;
-// otherwise the empty-fragments branch prematurely starts the next dispatch.
-h=harness();let dispatches=0,waits=0,batchAlive=false,onExit;
+// SF13 without Genesis must not poll the locked API. An installed but empty grid
+// must still wait for the batch to finish, not dispatch another wave prematurely.
+for (const locked of [false,true]) {
+h=harness();let dispatches=0,waits=0,batchAlive=false,onExit,fragmentReads=0;
 const STOP=new Error('empty Stanek observed'),inheritedIsRunning=h.ns.isRunning;
 h.ns.isRunning=pid=>pid===500?batchAlive:inheritedIsRunning(pid);
 h.ns.getMoneySources=()=>({sinceInstall:{}});h.ns.weakenAnalyze=()=>0.05;h.ns.getHackTime=()=>1000;h.ns.atExit=fn=>onExit=fn;
 h.ns.sleep=async ms=>{now+=ms;if(ms===5000)throw STOP;if(ms===100&&++waits===3)batchAlive=false;};
-h.ns.audit={node:4,mode:'off',servers:h.servers,census(){},calculate(){},stanek:async()=>[],dispatch(){
+h.ns.audit={node:locked?8:4,locked,mode:'off',servers:h.servers,census(){},calculate(){},
+  stanek:async()=>{fragmentReads++;return [];},dispatch(){
   if(++dispatches===2){assert.equal(waits,3);throw STOP;}batchAlive=true;return {batches:0,lastpid:500,recalc:false};
 }};
 await assert.rejects(kernel.main(h.ns),error=>error===STOP);assert.equal(dispatches,2);onExit();
+assert.equal(fragmentReads,locked?0:3);
 assert.equal(h.workers().length,0);assert.equal(h.errors.length,0);
+}
 console.log('BN-aware sharing, eligibility, buffers, continuous workers, bounded context grace, handoff/refill, and BN1/BN4 two-batch continuity through slow calculators passed.');
 } finally { Date.now=actualNow; }

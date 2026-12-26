@@ -1,13 +1,13 @@
 import {
   log, getConfiguration, getFilePath, launchScriptHelper, singRun, runScriptSomewhere,
-  getActiveSourceFiles, getOwnedAugs, stockRun, getServers, runScriptLocal, getReset, setReserve
+  getActiveSourceFiles, getOwnedAugs, stockRun, getServers, runScriptLocal, setReserve
 } from './utils.js'
 
 const argsSchema = [
   ['install-augmentations', true], // By default, augs will only be purchased. Set this flag to install (a.k.a reset)
     /* OR */['reset', false], // An alias for the above flag, does the same thing.
   ['allow-soft-reset', false], // If set to true, allows ascend.js to invoke a **soft** reset (installs no augs) when no augs are affordable. This is useful e.g. when ascending rapidly to grind hacknet hash upgrades.
-  ['skip-staneks-gift', false], // By default, we get stanek's gift before our first install (except in BN8). If set to true, skip this step.
+  ['skip-staneks-gift', false], // Skip the last chance to accept Genesis before purchasing augmentations.
     /* Deprecated */['bypass-stanek-warning', false], // (Obsoleted by the above option) Used to warn you if you were installing augs without accepting stanek's gift
   // Spawn this script after installing augmentations (Note: Args not supported by the game)
   ['on-reset-script', 'autopilot.js'], // Resume autopilot after installing augmentations or a soft reset.
@@ -122,27 +122,9 @@ export async function main(ns) {
   };
   if (options['prioritize-home-ram']) await spendOnHomeRam();
 
-  // STEP 3: (SF13) STANEK'S GIFT
-  // There is now an API to accept stanek's gift without resorting to exploits. We must do this before installing augs for the first time
-  if (13 in dictSourceFiles) {
-    // By feature request: Auto-skip stanek in BN8 (requires a separate API check to get current BN)
-    let isInBn8 = 8 === (await getReset(ns)).currentNode;
-
-    if (options['skip-staneks-gift'])
-      log(ns, 'INFO: --skip-staneks-gift was set, we will not accept it.');
-    else if (isInBn8) {
-      log(ns, 'INFO: Stanek\'s gift is useless in BN8, setting the --skip-staneks-gift argument automatically.');
-      options['skip-staneks-gift'] = true;
-    } else {
-      log(ns, 'Accepting Stanek\'s Gift (if this is the first reset)...', true, 'info');
-      const haveStanek = ns.stanek.acceptGift();
-      if (haveStanek) log(ns, 'INFO: Confirmed that we have Stanek\'s Gift', true, 'info');
-      else {
-        log(ns, 'WARNING: It looks like we can\'t get Stanek\'s Gift. (Did you manually purchase some augmentations?)', true, 'warning');
-        options['skip-staneks-gift'] = true; // Nothing we can do, no point in failing our augmentation install
-      }
-    }
-  }
+  // STEP 3: Direct ascends also need to accept Genesis before the first non-NF purchase.
+  if (13 in dictSourceFiles && !options['skip-staneks-gift'] && !ns.stanek.acceptGift())
+    log(ns, "Stanek's Gift unavailable this BitNode. Continuing with the augmentation purchase.");
 
   // STEP 4: Buy as many desired augmentations as possible
   log(ns, 'Purchasing augmentations...', true, 'info');

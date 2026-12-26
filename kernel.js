@@ -64,7 +64,8 @@ export async function main(ns) {
   const bnMultis = await getBNMults(ns);
   const useHacknet = bnMultis.CloudServerLimit == 0 && 9 in dictSourceFiles;
 
-  let stanekUnlocked = 13 in dictSourceFiles;
+  // SF13 unlocks the offer. Only an installed Gift permits activeFragments().
+  const stanekUnlocked = resetInfo.ownedAugs?.has("Stanek's Gift - Genesis");
   const sharing = createShareController(ns, options, dictSourceFiles, resetInfo.currentNode);
   ns.atExit(() => sharing.stop());
 
@@ -309,12 +310,6 @@ export async function main(ns) {
         batchInfo = await getHackP(ns, target.hostname, -1, -1, Math.max(batchInfo.H1 - 1, 1));
       }
       await ns.sleep(100);
-
-      //charge stanek?
-      //if (stanekUnlocked) {
-      // const fragments = await getActiveFragments(ns);
-      //if (fragments.length == 0) continue        /*for (const server of baseServers)           const availableRam             ns.getServerMaxRam(server) - ns.getServerUsedRam(server)          const scriptRam = 2          const threads = Math.floor(availableRam / scriptRam);          if (threads <= 0) continue          await maxRun(ns, "stanek.charge.js", false          const pid = ns.exec            "stanek.charge.js"            server            threads            JSON.stringify(fragmentsToCharge          )        }*/
-      //}
 
     } while (true);
   }
