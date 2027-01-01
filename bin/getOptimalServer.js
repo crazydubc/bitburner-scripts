@@ -48,7 +48,7 @@ export async function main(ns) {
 
 
   }
-  const port = ns.getPortHandle(ns.pid)
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid)
   ns.atExit(() => port.write(bestserver))
 }
 

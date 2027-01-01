@@ -13,6 +13,6 @@ export async function main(ns) {
   }
   serverDetails = serverDetails.sort((a, b) => { return (ns.getServerMaxRam(a) - ns.getServerUsedRam(a)) - (ns.getServerMaxRam(b) - ns.getServerUsedRam(b)) })
 
-  const port = ns.getPortHandle(ns.pid)
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid)
   ns.atExit(() => port.write(serverDetails))
 }

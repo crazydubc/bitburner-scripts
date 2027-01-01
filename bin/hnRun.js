@@ -1,7 +1,7 @@
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(6.6); //The game doesn't realize we are using the hacknet API...
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   const [fn, ...args] = ns.args;
   let response = `ERROR:hacknet.${String(fn)} exited before returning a result`;
 
@@ -14,6 +14,8 @@ export async function main(ns) {
   });
 
   try {
+    const required = Math.max(6.6, ns.getFunctionRamCost('baseCost') + ns.getFunctionRamCost(`hacknet.${fn}`));
+    if (ns.ramOverride(required) < required) throw new Error(`Insufficient RAM for hacknet.${fn}: ${required} GB required`);
     const f = ns.hacknet?.[fn];
     if (typeof f !== "function") throw new Error(`Invalid hacknet function: ${String(fn)}`);
 

@@ -1,0 +1,426 @@
+{
+  "engine": "1da7316ffd9d281b45a86c4c54ec532276557892",
+  "node": "v24.24.0",
+  "suites": [
+    {
+      "suite": "api-errors",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.06
+    },
+    {
+      "suite": "augmentation-reset",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.73
+    },
+    {
+      "suite": "batch-correctness",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.36
+    },
+    {
+      "suite": "batch-upgrade-compatibility",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.59
+    },
+    {
+      "suite": "bn1-cycle",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.08
+    },
+    {
+      "suite": "bn1-guide",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.77
+    },
+    {
+      "suite": "bn1-ui",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 57.93
+    },
+    {
+      "suite": "corporation-lifecycle",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.84
+    },
+    {
+      "suite": "corporation-port",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.92
+    },
+    {
+      "suite": "corporation-products",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.12
+    },
+    {
+      "suite": "corporation-sale-prices",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.79
+    },
+    {
+      "suite": "darknet-lifecycle",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.43
+    },
+    {
+      "suite": "dispatch-pressure",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 6.63
+    },
+    {
+      "suite": "go-adaptation",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.38
+    },
+    {
+      "suite": "go-goals",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.36
+    },
+    {
+      "suite": "go-lifecycle",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.23
+    },
+    {
+      "suite": "go-tactics-checks",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 8.53
+    },
+    {
+      "suite": "hash-spending",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.74
+    },
+    {
+      "suite": "infiltration",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.03
+    },
+    {
+      "suite": "passive-factions",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.63
+    },
+    {
+      "suite": "progression-throughput",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.71
+    },
+    {
+      "suite": "progression",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.07
+    },
+    {
+      "suite": "purchase-ram",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.96
+    },
+    {
+      "suite": "remaining-paths",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.48
+    },
+    {
+      "suite": "reset-purchase-reserves",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.39
+    },
+    {
+      "suite": "resource-purchases",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.68
+    },
+    {
+      "suite": "rpc-reserve",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.36
+    },
+    {
+      "suite": "scan-ui",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 6.38
+    },
+    {
+      "suite": "share-allocation",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.3
+    },
+    {
+      "suite": "share-handoff",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.59
+    },
+    {
+      "suite": "soa-progression",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.53
+    },
+    {
+      "suite": "speedrun-improvements",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.29
+    },
+    {
+      "suite": "stock-liquidation",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.3
+    },
+    {
+      "suite": "stock-valuation",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.32
+    },
+    {
+      "suite": "stockmaster-recovery",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.54
+    },
+    {
+      "suite": "terminal-ui",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.42
+    },
+    {
+      "suite": "full-audit",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.39
+    },
+    {
+      "suite": "git-pull-prune",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.48
+    },
+    {
+      "suite": "sleeve-restart",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.63
+    },
+    {
+      "suite": "bn7-mechanics",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.59
+    },
+    {
+      "suite": "bn103-final-study",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.27
+    },
+    {
+      "suite": "karma-intel",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.46
+    },
+    {
+      "suite": "shock-model",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 9.34
+    },
+    {
+      "suite": "tobacco-warehouse",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.48
+    },
+    {
+      "suite": "corporation-cash",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 3.23
+    },
+    {
+      "suite": "corporation-research",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.88
+    },
+    {
+      "suite": "corporation-round-two",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 9.63
+    },
+    {
+      "suite": "corporation-valuation",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.11
+    },
+    {
+      "suite": "offer-timing",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.68
+    },
+    {
+      "suite": "seed-agriculture",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 8.82
+    },
+    {
+      "suite": "tobacco-capital",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 30.4
+    },
+    {
+      "suite": "cash-production",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 1.7
+    },
+    {
+      "suite": "manual-invariants",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.64
+    },
+    {
+      "suite": "supply-market",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 21.81
+    },
+    {
+      "suite": "second-design",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 2.79
+    },
+    {
+      "suite": "late-line",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 55.82
+    },
+    {
+      "suite": "recurring-bribes",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 72.82
+    },
+    {
+      "suite": "public-supply",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 64.45
+    },
+    {
+      "suite": "casino-ui",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 94.01
+    },
+    {
+      "suite": "api-surface",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 5.71
+    },
+    {
+      "suite": "blackop-handoff",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.55
+    },
+    {
+      "suite": "contract-validation",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 2.07
+    },
+    {
+      "suite": "release-ports",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.94
+    },
+    {
+      "suite": "release-ui",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 9.54
+    },
+    {
+      "suite": "shutdown-safety",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.32
+    },
+    {
+      "suite": "retired-products",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.88
+    },
+    {
+      "suite": "stanek-layouts",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.71
+    },
+    {
+      "suite": "bn8-progression",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.44
+    },
+    {
+      "suite": "stanek-access",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.63
+    },
+    {
+      "suite": "home-pressure",
+      "status": "passed",
+      "exit": 0,
+      "seconds": 0.95
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { log, getConfiguration, getReset, stanekRun, bbRun } from './utils.js'
+import { log, getConfiguration, stanekRun, bbRun } from './utils.js'
 
 const argsSchema = [
   ['clear', false], // If set to true, will clear whatever layout is already there and create a new one
@@ -15,18 +15,27 @@ export async function main(ns) {
   const options = getConfiguration(ns, argsSchema);
   if (!options) return;
 
-  // Find the saved layout that best matches
-  const height = options['force-height'] || ns.stanek.giftHeight();
-  const width = options['force-width'] || ns.stanek.giftWidth();
+  // Limits describe a sub-grid; they cannot enlarge the actual gift.
+  if (['force-height', 'force-width'].some(key => options[key] != null &&
+      (!Number.isInteger(Number(options[key])) || Number(options[key]) < 1))) {
+    log(ns, 'WARNING: Stanek width and height limits must be positive integers. Existing fragments were kept.', true, 'warning');
+    return;
+  }
+  const height = Math.min(ns.stanek.giftHeight(), Number(options['force-height']) || Infinity);
+  const width = Math.min(ns.stanek.giftWidth(), Number(options['force-width']) || Infinity);
   const usableLayouts = layouts.filter(l => l.height <= height && l.width <= width);
   const bestLayout = usableLayouts.sort((l1, l2) => // Use the layout with the least amount of unused rows/columns
     (height - l1.height + width - l1.width) - (height - l2.height + width - l2.width))[0];
-  log(ns, `Best layout found for current Stanek grid dimentions (height: ${height} width: ${width}) ` +
+  if (!bestLayout) {
+    log(ns, `WARNING: No saved Stanek layout fits width ${width}, height ${height}. Existing fragments were kept.`, true, 'warning');
+    return;
+  }
+  const fragments = bestLayout.fragments.map(f => ({...f}));
+  log(ns, `Best layout found for current Stanek grid dimensions (height: ${height} width: ${width}) ` +
     `has height: ${bestLayout.height} width: ${bestLayout.width} fragments: ${bestLayout.fragments.length}`);
 
   // Clear any prior layout if needed, this allows for the blade burner peice if we are in bladeburners
   const frags = await stanekRun(ns, 'activeFragments');
-  const bitnodeN = (await getReset(ns)).currentNode;
   const inBB = (await bbRun(ns, 'inBladeburner'));
   if (frags.length > 0) {
     if (inBB && frags.some(p => p.id == 0) && !frags.some(p => p.id == 30)) {
@@ -38,30 +47,33 @@ export async function main(ns) {
 
   // If we're in a bladeburner BN, and there's no bladeburner piece in our selected layout (id=30),
   // replace the identically shaped hacking multi piece  with this one.
-  const has0butNot30 = bestLayout.fragments.some(p => p.id == 0) && !bestLayout.fragments.some(p => p.id == 30);
+  const has0butNot30 = fragments.some(p => p.id == 0) && !fragments.some(p => p.id == 30);
   if (has0butNot30 && inBB) {
     log(ns, `We're in a bladeburner node, replacing a hack piece with the bladeburner piece.`);
-    bestLayout.fragments.find(p => p.id == 0).id = 30;
+    fragments.find(p => p.id == 0).id = 30;
   }
 
   // Place the layout
-  log(ns, `Placing ${bestLayout.fragments.length} fragments:\n` + JSON.stringify(bestLayout.fragments));
+  log(ns, `Placing ${fragments.length} fragments:\n` + JSON.stringify(fragments));
   let result = true;
-  for (const f of bestLayout.fragments) {
+  for (const f of fragments) {
     if (!(await stanekRun(ns, 'placeFragment', f.x, f.y, f.rotation, f.id))) result = false;
   }
-  //const result = bestLayout.fragments.reduce((t, f) => ns.stanek.placeFragment(f.x, f.y, f.rotation, f.id) && t, true);
-
   if (result)
-    log(ns, `SUCCESS: Placed ${bestLayout.fragments.length} Stanek fragments.`, true, 'success');
+    log(ns, `SUCCESS: Placed ${fragments.length} Stanek fragments.`, true, 'success');
   else
     log(ns, `ERROR: Failed to place one or more fragments. The layout may be invalid.`, true, 'error');
 }
 
 // DISCLAIMER: These layouts are mostly hack focused, but bring in additional important stats as there is room
-const layouts = [ // NOTE: Width appears to be always the same as, or one more than height.
+const layouts = [
   {
-    "height": 2, "width": 3, "fragments": [ // BN 13.1 is this small
+    "height": 3, "width": 2, "fragments": [ // The game's minimum grid is two columns by three rows.
+      { "id": 0, "x": 0, "y": 0, "rotation": 1 } // Hacking Mult
+    ]
+  },
+  {
+    "height": 2, "width": 3, "fragments": [ // Also support a forced two-row sub-grid.
       { "id": 0, "x": 0, "y": 0, "rotation": 0 } // Hacking Mult
     ]
   }, {

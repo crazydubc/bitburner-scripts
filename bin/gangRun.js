@@ -1,7 +1,7 @@
 /** @param {NS} ns */
 export async function main(ns) {
   ns.ramOverride(5.6);
-  const port = ns.getPortHandle(ns.pid);
+  const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   const [fn, ...args] = ns.args;
   let response = `ERROR:gang.${String(fn)} exited before returning a result`;
 
@@ -14,6 +14,8 @@ export async function main(ns) {
   });
 
   try {
+    const required = Math.max(5.6, ns.getFunctionRamCost('baseCost') + ns.getFunctionRamCost(`gang.${fn}`));
+    if (ns.ramOverride(required) < required) throw new Error(`Insufficient RAM for gang.${fn}: ${required} GB required`);
     const f = ns.gang?.[fn];
     if (typeof f !== "function") throw new Error(`Invalid gang function: ${String(fn)}`);
 

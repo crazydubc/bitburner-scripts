@@ -1,0 +1,427 @@
+{
+  "engine": "5b36fe243bf74d3b667a9224f3a8579e61b24f28",
+  "baseline": "0a97f3a9c6b1362715529ab09550c7b80c29e408",
+  "target": 100100000000.0,
+  "initialCash": 10250000000.0,
+  "maxMinutes": 480,
+  "scenarios": [
+    {
+      "with4S": true,
+      "rows": [
+        {
+          "seed": 1009,
+          "before": {
+            "reached": true,
+            "minutes": 304.1,
+            "trades": 152,
+            "first4SMinute": null,
+            "wealth": 100.2
+          },
+          "after": {
+            "reached": true,
+            "minutes": 150.1,
+            "trades": 114,
+            "first4SMinute": null,
+            "wealth": 100.5
+          }
+        },
+        {
+          "seed": 173630,
+          "before": {
+            "reached": true,
+            "minutes": 222.4,
+            "trades": 90,
+            "first4SMinute": null,
+            "wealth": 100.1
+          },
+          "after": {
+            "reached": true,
+            "minutes": 141.8,
+            "trades": 70,
+            "first4SMinute": null,
+            "wealth": 100.2
+          }
+        },
+        {
+          "seed": 346251,
+          "before": {
+            "reached": true,
+            "minutes": 233.6,
+            "trades": 111,
+            "first4SMinute": null,
+            "wealth": 100.2
+          },
+          "after": {
+            "reached": true,
+            "minutes": 164.1,
+            "trades": 116,
+            "first4SMinute": null,
+            "wealth": 100.3
+          }
+        },
+        {
+          "seed": 518872,
+          "before": {
+            "reached": true,
+            "minutes": 280.3,
+            "trades": 145,
+            "first4SMinute": null,
+            "wealth": 100.3
+          },
+          "after": {
+            "reached": true,
+            "minutes": 168.1,
+            "trades": 115,
+            "first4SMinute": null,
+            "wealth": 100.7
+          }
+        },
+        {
+          "seed": 691493,
+          "before": {
+            "reached": true,
+            "minutes": 272,
+            "trades": 118,
+            "first4SMinute": null,
+            "wealth": 100.3
+          },
+          "after": {
+            "reached": true,
+            "minutes": 151.7,
+            "trades": 94,
+            "first4SMinute": null,
+            "wealth": 101
+          }
+        },
+        {
+          "seed": 864114,
+          "before": {
+            "reached": true,
+            "minutes": 285.1,
+            "trades": 127,
+            "first4SMinute": null,
+            "wealth": 100.2
+          },
+          "after": {
+            "reached": true,
+            "minutes": 154,
+            "trades": 89,
+            "first4SMinute": null,
+            "wealth": 100.2
+          }
+        },
+        {
+          "seed": 1036735,
+          "before": {
+            "reached": true,
+            "minutes": 278.9,
+            "trades": 124,
+            "first4SMinute": null,
+            "wealth": 100.2
+          },
+          "after": {
+            "reached": true,
+            "minutes": 163.5,
+            "trades": 80,
+            "first4SMinute": null,
+            "wealth": 100.5
+          }
+        },
+        {
+          "seed": 1209356,
+          "before": {
+            "reached": true,
+            "minutes": 235.7,
+            "trades": 100,
+            "first4SMinute": null,
+            "wealth": 100.1
+          },
+          "after": {
+            "reached": true,
+            "minutes": 170.6,
+            "trades": 103,
+            "first4SMinute": null,
+            "wealth": 100.6
+          }
+        },
+        {
+          "seed": 1381977,
+          "before": {
+            "reached": true,
+            "minutes": 376.2,
+            "trades": 164,
+            "first4SMinute": null,
+            "wealth": 100.1
+          },
+          "after": {
+            "reached": true,
+            "minutes": 140.3,
+            "trades": 73,
+            "first4SMinute": null,
+            "wealth": 100.5
+          }
+        },
+        {
+          "seed": 1554598,
+          "before": {
+            "reached": true,
+            "minutes": 268.5,
+            "trades": 131,
+            "first4SMinute": null,
+            "wealth": 100.2
+          },
+          "after": {
+            "reached": true,
+            "minutes": 142.7,
+            "trades": 88,
+            "first4SMinute": null,
+            "wealth": 100.4
+          }
+        },
+        {
+          "seed": 1727219,
+          "before": {
+            "reached": true,
+            "minutes": 256,
+            "trades": 114,
+            "first4SMinute": null,
+            "wealth": 100.2
+          },
+          "after": {
+            "reached": true,
+            "minutes": 143.9,
+            "trades": 77,
+            "first4SMinute": null,
+            "wealth": 100.6
+          }
+        },
+        {
+          "seed": 1899840,
+          "before": {
+            "reached": true,
+            "minutes": 240.8,
+            "trades": 103,
+            "first4SMinute": null,
+            "wealth": 100.5
+          },
+          "after": {
+            "reached": true,
+            "minutes": 135.3,
+            "trades": 86,
+            "first4SMinute": null,
+            "wealth": 100.1
+          }
+        }
+      ]
+    },
+    {
+      "with4S": false,
+      "rows": [
+        {
+          "seed": 1009,
+          "before": {
+            "reached": false,
+            "minutes": 480,
+            "trades": 473,
+            "first4SMinute": 397.8,
+            "wealth": 33.7
+          },
+          "after": {
+            "reached": true,
+            "minutes": 442.2,
+            "trades": 489,
+            "first4SMinute": 296.1,
+            "wealth": 100.2
+          }
+        },
+        {
+          "seed": 173630,
+          "before": {
+            "reached": true,
+            "minutes": 417.9,
+            "trades": 326,
+            "first4SMinute": 238.9,
+            "wealth": 100.1
+          },
+          "after": {
+            "reached": true,
+            "minutes": 303,
+            "trades": 241,
+            "first4SMinute": 144.3,
+            "wealth": 100.5
+          }
+        },
+        {
+          "seed": 346251,
+          "before": {
+            "reached": true,
+            "minutes": 477,
+            "trades": 461,
+            "first4SMinute": 334.7,
+            "wealth": 100.3
+          },
+          "after": {
+            "reached": true,
+            "minutes": 442.1,
+            "trades": 463,
+            "first4SMinute": 292.8,
+            "wealth": 100.2
+          }
+        },
+        {
+          "seed": 518872,
+          "before": {
+            "reached": false,
+            "minutes": 480,
+            "trades": 404,
+            "first4SMinute": 274.8,
+            "wealth": 84.9
+          },
+          "after": {
+            "reached": true,
+            "minutes": 339.5,
+            "trades": 351,
+            "first4SMinute": 202.1,
+            "wealth": 100.5
+          }
+        },
+        {
+          "seed": 691493,
+          "before": {
+            "reached": false,
+            "minutes": 480,
+            "trades": 530,
+            "first4SMinute": 471.8,
+            "wealth": 17.9
+          },
+          "after": {
+            "reached": false,
+            "minutes": 480,
+            "trades": 560,
+            "first4SMinute": 365.3,
+            "wealth": 44.6
+          }
+        },
+        {
+          "seed": 864114,
+          "before": {
+            "reached": true,
+            "minutes": 464.4,
+            "trades": 403,
+            "first4SMinute": 264,
+            "wealth": 100.3
+          },
+          "after": {
+            "reached": true,
+            "minutes": 370.7,
+            "trades": 414,
+            "first4SMinute": 218,
+            "wealth": 100.8
+          }
+        },
+        {
+          "seed": 1036735,
+          "before": {
+            "reached": true,
+            "minutes": 415.3,
+            "trades": 330,
+            "first4SMinute": 216.8,
+            "wealth": 100.1
+          },
+          "after": {
+            "reached": true,
+            "minutes": 345.2,
+            "trades": 308,
+            "first4SMinute": 179.4,
+            "wealth": 101.1
+          }
+        },
+        {
+          "seed": 1209356,
+          "before": {
+            "reached": false,
+            "minutes": 480,
+            "trades": 523,
+            "first4SMinute": 364.1,
+            "wealth": 55.1
+          },
+          "after": {
+            "reached": true,
+            "minutes": 410.5,
+            "trades": 406,
+            "first4SMinute": 228.4,
+            "wealth": 100.4
+          }
+        },
+        {
+          "seed": 1381977,
+          "before": {
+            "reached": false,
+            "minutes": 480,
+            "trades": 527,
+            "first4SMinute": 433.4,
+            "wealth": 29.4
+          },
+          "after": {
+            "reached": true,
+            "minutes": 348,
+            "trades": 417,
+            "first4SMinute": 154.4,
+            "wealth": 100.3
+          }
+        },
+        {
+          "seed": 1554598,
+          "before": {
+            "reached": true,
+            "minutes": 441.1,
+            "trades": 420,
+            "first4SMinute": 340.8,
+            "wealth": 100.4
+          },
+          "after": {
+            "reached": true,
+            "minutes": 402.2,
+            "trades": 449,
+            "first4SMinute": 276.4,
+            "wealth": 100.8
+          }
+        },
+        {
+          "seed": 1727219,
+          "before": {
+            "reached": true,
+            "minutes": 442.3,
+            "trades": 395,
+            "first4SMinute": 255.5,
+            "wealth": 100.2
+          },
+          "after": {
+            "reached": true,
+            "minutes": 375.6,
+            "trades": 429,
+            "first4SMinute": 231.5,
+            "wealth": 100.2
+          }
+        },
+        {
+          "seed": 1899840,
+          "before": {
+            "reached": true,
+            "minutes": 432.7,
+            "trades": 313,
+            "first4SMinute": 231.3,
+            "wealth": 100.1
+          },
+          "after": {
+            "reached": true,
+            "minutes": 367.5,
+            "trades": 405,
+            "first4SMinute": 198.9,
+            "wealth": 100.6
+          }
+        }
+      ]
+    }
+  ]
+}
