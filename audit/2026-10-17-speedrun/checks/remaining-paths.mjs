@@ -4,6 +4,7 @@ import {main as contractMain} from '../../../Tasks/contractor.js.solver.js';
 import {main as backdoorChild} from '../../../Tasks/backdoor-all-servers.js.backdoor-one.js';
 import {executePurchase, purchaseRam} from '../../../purchase-guard.js';
 import {canAffordCorporationPurchase} from '../../../corporation.js';
+import {homeHelperReserve} from '../../../utils.js';
 
 const noop = () => {};
 const source = file => readFile(new URL('../../../' + file, import.meta.url), 'utf8');
@@ -38,7 +39,7 @@ assert(!(await source('autopilot.js')).includes('1E100h'));
 // B13: a clean remote parent uses only the home child, deduplicates by target, and includes equal-level servers.
 const childName = 'Tasks/backdoor-all-servers.js.backdoor-one.js';
 const backdoorParent = await extract('Tasks/backdoor-all-servers.js', 'async function main(ns)', null, {
-  argsSchema: [], getFilePath: name => name, getConfiguration: () => ({'spawn-delay': 0, 'reserved-home-ram': 22}), log: noop,
+  argsSchema: [], homeHelperReserve, getFilePath: name => name, getConfiguration: () => ({'spawn-delay': 0, 'reserved-home-ram': 22}), log: noop,
 });
 const starts = [], existing = [{filename: '/' + childName, args: ['n00dles']}];
 let free = 64;

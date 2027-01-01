@@ -37,7 +37,7 @@ function harness({mode='on',sourceFiles={},currentNode=0,home=256,remote=128,wor
   const ns={pid:7,print:value=>logs.push(value),getPortHandle:port,sleep:async ms=>{now+=ms;},
     getFunctionRamCost:fn=>{assert(fn in costs,fn);return costs[fn];},
     getServerMaxRam:host=>hosts.get(host).maxRam,getServerUsedRam:used,
-    getScriptRam:file=>file===SHARE_WORKER?4.1:file==='bin/scp.js'?2.2:state.missing?0:1.6,
+    getScriptRam:file=>file===SHARE_WORKER?4.1:file==='bin/serverRun.js'?4.9:file==='bin/scp.js'?2.2:state.missing?0:1.6,
     isRunning:pid=>pid===7||processes.has(pid),
     kill:pid=>{assert(processes.has(pid),'Only a live, owned worker may be killed');kills.push(pid);processes.delete(pid);return true;},
     exec(file,host,opts,...args){
@@ -236,6 +236,7 @@ shares=0;await shareMain({args:['--owner',7],isRunning:()=>false,share:async()=>
 // includes reclaimable RAM, and dispatcher preemption refills immediately.
 const source=readFileSync(new URL('../../../kernel.js',import.meta.url),'utf8');
 const transport=`
+  import {homeWorkerReserve} from '${new URL('../../../utils.js',import.meta.url).href}';
   const getConfiguration=(ns,schema)=>({...Object.fromEntries(schema),'share-mode':ns.audit.mode??'auto','max-batches':ns.audit.batchLimit??99999});
   const log=()=>{},getErrorInfo=String,getReset=async ns=>({currentNode:ns.audit.node,
     ownedAugs:new Map([[ns.audit.locked?'BitWire':"Stanek's Gift - Genesis",1]])}),getPlayerInfo=async()=>({skills:{hacking:100}});
@@ -275,9 +276,9 @@ h.ns.audit={node,batchLimit:node===4?2000:99999,servers:h.servers,stanek(){throw
   assert.equal(args[16],h.ns.audit.batchLimit,'Forward the configured batch limit without shifting the share handoff');
   const handed=JSON.parse(args[15]);assert.equal(handed.owner,7);
   assert.deepEqual(handed.pids,h.workers().map(p=>p.pid));
-  // The same prep/batch counts as a share-free census (home keeps the original 32GB reserve).
-  const total=h.servers().filter(s=>s.hasAdminRights&&s.maxRam>0).reduce((sum,s)=>
-    sum+Math.floor(Math.max(0,s.maxRam-h.hosts.get(s.hostname).base-(s.hostname==='home'?32:0))/1.75),0);
+  // Compare a share-free census with the same home floor and eligible hosts as dispatch.
+  const total=h.servers().filter(s=>s.hasAdminRights&&s.maxRam>0&&!s.hostname.startsWith('hacknet')).reduce((sum,s)=>
+    sum+Math.floor(Math.max(0,s.maxRam-h.hosts.get(s.hostname).base-(s.hostname==='home'?64+4.9:0))/1.75),0);
   assert.equal(args[13],Math.floor((total-4)/4));
   if(++dispatches===2)throw STOP;
   homePid=h.workers().find(p=>p.host==='home').pid;

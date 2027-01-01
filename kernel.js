@@ -3,7 +3,7 @@ import {
   getGrowThreads, getServers, serverRun, getServerAvailRam, getPlayerInfo, getHackP,
   doGetServerMinSec, doGetServerCurSec, getReset,
   getActiveSourceFiles, doSCP, getBNMults, stanekRun,
-  getPortCrackers, getConfiguration
+  getPortCrackers, getConfiguration, homeWorkerReserve
 } from './utils.js'
 import {createShareController, validShareOptions} from './share-controller.js';
 
@@ -16,9 +16,6 @@ const argsSchema = [
 ];
 
 export function autocomplete(data) { data.flags(argsSchema); return []; }
-
-//ram to reserve on home.
-const reservedRam = 32;
 
 /** Stop a failed/stale helper reply before its fields can become dispatcher NaNs. */
 export function validateBatchPlan(batch, hostname) {
@@ -109,12 +106,14 @@ export async function main(ns) {
       threadsLeft = 0;
       //calc total number of threads we can exploit
       for (const server of baseServers) {
-        if (server.hasAdminRights && server.maxRam > 0) {
+        if (server.hasAdminRights && server.maxRam > 0 && (useHacknet || !server.hostname.startsWith('hacknet'))) {
           // Sharing is preemptible. Count it as capacity without stopping workers
           // throughout the census/calculators; dispatch reclaims only hosts it uses.
           let tmpramavailable = await getServerAvailRam(ns, server.hostname) + sharing.reclaimableRam(server.hostname);
           if (server.hostname === "home") {
-            tmpramavailable = Math.max(tmpramavailable - reservedRam, 0)
+            // The dispatcher itself will be running on home throughout the wave.
+            const reserve = homeWorkerReserve(server.maxRam) + ns.getScriptRam('bin/serverRun.js', 'home');
+            tmpramavailable = Math.max(tmpramavailable - reserve, 0);
           }
           let tmpthreads = Math.floor(tmpramavailable / 1.75)
           threadsLeft += tmpthreads

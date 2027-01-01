@@ -1,4 +1,4 @@
-import {runScriptLocal, doSCP} from './utils.js';
+import {runScriptLocal, doSCP, homeWorkerReserve} from './utils.js';
 
 export const SHARE_WORKER = 'bin/share.js';
 export const SHARE_DEFAULTS = {'share-mode': 'auto', 'share-home-buffer': 64, 'share-host-buffer': 8, 'share-buffer-fraction': 0.05};
@@ -104,7 +104,7 @@ export function createShareController(ns, options, sourceFiles, currentNode = 0)
           // Total installed RAM can be mostly occupied by hacking. Reserve from the spare
           // pool; count our workers back in so stable allocations keep a stable buffer.
           const available = Math.max(0, max - used + (job ? job.threads * job.ram : 0));
-          const free = available - shareBuffer(host, available, options);
+          const free = available - Math.max(shareBuffer(host, available, options), host === 'home' ? homeWorkerReserve(max) : 0);
           return Number.isFinite(free) ? Math.max(0, Math.floor(free / ram)) : 0;
         };
         let threads = budget();

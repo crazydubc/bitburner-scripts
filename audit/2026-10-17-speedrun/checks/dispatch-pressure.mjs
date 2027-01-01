@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {main as dispatch} from '../../../bin/serverRun.js';
 import {main as calculate} from '../../../bin/getHackP.js';
-import {serverRun} from '../../../utils.js';
+import {serverRun, homeWorkerReserve} from '../../../utils.js';
 import {selectLimitedBatch, validateBatchPlan} from '../../../kernel.js';
 
 const oldSource = execFileSync('git', ['show', 'c5ed3aa:bin/serverRun.js'],
@@ -45,7 +45,7 @@ const server = {hostname: 'test', moneyMax: 1e9, moneyAvailable: 1e9, minDifficu
 const player = {skills: {hacking: 2000, intelligence: 0},
   mults: {hacking_money: 1, hacking_chance: 1, hacking_grow: 1}};
 const multipliers = {ScriptHackMoney: 0.15, ScriptHackMoneyGain: 1, ServerGrowthRate: 1};
-const capacity = Math.floor((1048576 - 32) / 1.75);
+const capacity = Math.floor((1048576 - 64 - 4.9) / 1.75);
 async function plan(batches = -1, threads = -1, first = 1) {
   let exit, value;
   await calculate({args: ['test', batches, threads, first, JSON.stringify(multipliers)], pid: 2,
@@ -61,7 +61,7 @@ async function firstWave(limit, {code = kernel, candidate, ram = 1048576} = {}) 
   const loop = code.slice(code.indexOf('  async function doTargetingLoop('), code.indexOf('  async function runbotnet('));
   const STOP = Symbol('first dispatch'), plans = [];
   let input;
-  const bindings = {selectLimitedBatch, validateBatchPlan,
+  const bindings = {selectLimitedBatch, validateBatchPlan, homeWorkerReserve,
     getOptimalTarget: async () => ({...server}), getServ: async () => ({...server, hackDifficulty: 24}),
     getPlayerInfo: async () => player, initialPlayer: player,
     getServers: async () => [{hostname: 'home', hasAdminRights: true, maxRam: ram}],
@@ -76,7 +76,7 @@ async function firstWave(limit, {code = kernel, candidate, ram = 1048576} = {}) 
     let player=initialPlayer,target,nextTarget,threadsLeft=0,botnetStatus=false,botsRequired=-1,botsSent=0;
     const weakenStrength=0.05,reservedRam=32,useHacknet=false,options={'max-batches':${limit}};
     ${loop};return doTargetingLoop;`)(...Object.values(bindings));
-  await assert.rejects(run({sleep: async () => {}, getHackTime: () => 10000}), error => error === STOP);
+  await assert.rejects(run({sleep: async () => {}, getHackTime: () => 10000, getScriptRam:()=>4.9}), error => error === STOP);
   return {input, plans, batch: {H1: input[9], W1: input[10], G1: input[11], W2: input[12]}};
 }
 
@@ -130,8 +130,8 @@ try {
     assert.deepEqual(rejected.batch, {H1: initial.H1, W1: initial.W1, G1: initial.G1, W2: initial.W2});
   }
   assert.equal(selectLimitedBatch(initial, recalculated, capacity, 0), initial, 'No dispatched batches must not select a new plan');
-  // Default first-wave counts/prep are byte-for-byte unchanged; small servers avoid the extra planner call.
-  assert.deepEqual((await firstWave(99999)).input, (await firstWave(99999, {code: oldKernel})).input);
+  // At equal usable capacity the plan stays identical; small hosts avoid the extra planner call.
+  assert.deepEqual((await firstWave(99999)).input, (await firstWave(99999, {code: oldKernel,ram:1048576-32-4.9})).input);
   assert.equal((await firstWave(99999)).plans.length, 1);
   assert.equal((await firstWave(2000, {ram: 128})).plans.length, 1);
 

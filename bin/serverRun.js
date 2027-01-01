@@ -1,4 +1,4 @@
-const reservedRam = 32
+import {homeWorkerReserve} from '../utils.js';
 
 /**@type {String[]} servers */
 let servers;
@@ -6,6 +6,7 @@ let max;
 let chunkSwitch;
 let logging;
 let shareWorkers = new Map();
+let homeReserve;
 
 // Only the kernel's explicitly handed-off workers can be reclaimed. Read actual
 // process RAM/threads rather than trusting serialized accounting or killing by name.
@@ -29,13 +30,16 @@ function readShareWorkers(ns, encoded) {
 
 function availableRam(ns, host) {
   const reclaimable = (shareWorkers.get(host) ?? []).reduce((sum, job) => sum + (ns.isRunning(job.pid) ? job.ram : 0), 0);
-  return Math.round((ns.getServerMaxRam(host) - ns.getServerUsedRam(host) + reclaimable) * 100) / 100;
+  const free = ns.getServerMaxRam(host) - ns.getServerUsedRam(host) + reclaimable;
+  return Math.max(0, Math.round((free - (host === 'home' ? homeReserve : 0)) * 100) / 100);
 }
 
 function reclaimFor(ns, host, requiredRam) {
   const jobs = shareWorkers.get(host);
   if (!jobs) return true;
-  // Do not interrupt sharing on a host if its genuinely free RAM covers this launch.
+  // A share worker must yield before a batch dips into the helper reserve,
+  // even when the batch itself would still fit in the free space.
+  if (host === 'home') requiredRam += homeReserve;
   while (jobs.length && ns.getServerMaxRam(host) - ns.getServerUsedRam(host) + 1e-9 < requiredRam) {
     const job = jobs.pop();
     if (ns.isRunning(job.pid)) ns.kill(job.pid);
@@ -65,16 +69,17 @@ export async function main(ns) {
   if (!Number.isSafeInteger(batchLimit) || batchLimit < 1 || batchLimit > 99999)
     throw new Error('Batch limit must be an integer from 1 to 99999');
   const pressureLimited = batchLimit < 99999;
+  homeReserve = homeWorkerReserve(ns.getServerMaxRam('home'));
   shareWorkers = readShareWorkers(ns, ns.args[15]);
   servers = getServers(ns, useHacknet)
-  let results;
+  let results = 0;
   const hacktime = ns.getHackTime(target)
   const growtime = ns.getGrowTime(target)
   const weaktime = ns.getWeakenTime(target)
   let waitTime = 0
   let recalc = false
   chunkSwitch = true
-  max = maxRun(ns, false, useHacknet)
+  max = servers.at(-1)?.[1] ?? 0; // getServers already sorted by usable RAM.
 
   let starttime = performance.now()
   waitTime = w1 + w2 + w3 + w4 > 0 ? weaktime : growtime
@@ -86,13 +91,19 @@ export async function main(ns) {
   if (g2) results = runIt_Local(ns, "/Remote/grow-target.js", [target, waitTime - growtime, g2, chunkSwitch, useHacknet])
   if (w4) results = runIt_Local(ns, "/Remote/weak-target.js", [target, 0, w4, false, useHacknet])
   let batchesrun = 0
+  const batchThreads = batchh1 + batchw1 + batchg1 + batchw2;
+  const capacity = () => servers.reduce((n, [, free]) => n + Math.floor(free / 1.75), 0);
+  let remaining = capacity();
   let start = performance.now()
   let lastYieldBatch = 0;
   for (let i = 1; i <= Math.min(batches, batchLimit); i++) {
-    if (starttime + weaktime <= performance.now()) { //The performance wall
+    // Never begin a hack if the remaining ledger cannot also pay for its recovery.
+    if (remaining < batchThreads) break;
+    if (starttime + weaktime <= performance.now()) {
       recalc = true
       break
     }
+    remaining -= batchThreads;
     if (i === 99999 || (i === batchLimit && batches > batchLimit)) recalc = true
 
     batchesrun++
@@ -106,6 +117,10 @@ export async function main(ns) {
     if (performance.now() - start >= (pressureLimited ? 20 : 200) || pressureLimited && i - lastYieldBatch >= 25) {
       start = performance.now()
       await ns.sleep(0)
+      // Other managers can claim RAM while we yield. Refresh once per yield,
+      // without restoring spent threads or polling hosts on every exec.
+      for (const entry of servers) entry[1] = Math.min(entry[1], availableRam(ns, entry[0]));
+      remaining = capacity();
       lastYieldBatch = i;
     }
   }
@@ -143,8 +158,6 @@ function runIt_Local(ns, script, argmts) {
       if (!predicate(server)) continue;
 
       let tmpramavailable = servers[i][1];
-      //if (server === "home") continue;
-
       if (emergencyReserve && tmpramavailable >= resRam) {
         emergencyReserve = false;
         tmpramavailable -= resRam;
@@ -156,26 +169,18 @@ function runIt_Local(ns, script, argmts) {
         continue;
       }
 
-      if (chunks) {
-        if (threadsonserver >= threads) {
-          if (!reclaimFor(ns, server, threads * 1.75)) { servers[i][1] = availableRam(ns, server); continue; }
-          thispid = ns.exec(script, server, { threads, temporary: true }, target, sleeptm, "QUIET");
-          if (logging && thispid === 0) ns.tprintf("Failed to run: %s on %s threads:%s target:%s", script, server, threads, target);
-          servers[i][1] -= threads * 1.75;
-          threads = 0;
-          return;
-        }
-      } else {
-        const use = Math.min(threadsonserver, threads);
-        if (!reclaimFor(ns, server, use * 1.75)) { servers[i][1] = availableRam(ns, server); continue; }
-        thispid = ns.exec(script, server, { threads: use, temporary: true }, target, sleeptm, "QUIET");
-        if (logging && thispid === 0) ns.tprintf("Failed to run: %s on %s threads:%s target:%s", script, server, use, target);
-        servers[i][1] -= use * 1.75;
-        threads -= use;
-
-        // you had i=0 to “start over”; keeping it preserves your behavior
-        if (threads > 0) i = 0;
+      if (chunks && threadsonserver < threads) continue;
+      const use = Math.min(threadsonserver, threads);
+      if (!reclaimFor(ns, server, use * 1.75)) { servers[i][1] = availableRam(ns, server); continue; }
+      const pid = ns.exec(script, server, { threads: use, temporary: true }, target, sleeptm, "QUIET");
+      if (!pid) {
+        if (logging) ns.tprintf("Failed to run: %s on %s threads:%s target:%s", script, server, use, target);
+        servers[i][1] = 0;
+        continue;
       }
+      thispid = pid;
+      servers[i][1] -= use * 1.75;
+      threads -= use;
     }
   };
 
@@ -219,39 +224,4 @@ function getServers(ns, useHacknet) {
   serverDetails.sort((a, b) => a[1] - b[1])
 
   return serverDetails
-}
-/** @param {NS} ns */
-export function maxRun(ns, persistent, useHacknet) {
-  //Any runIt now has a persistent argument to pass along if it can run on hacknet servers.
-  //This way you can choose to run something like puppet on a hacknet server
-  let highest = 0
-  /**@type {String[]} servers */
-  const servers = getServers(ns, useHacknet)
-  let emergencyReserve = ns.getServerMaxRam("home") <= 16 ? true : false
-  for (const [server, ram] of servers) {
-    if (!ns.hasRootAccess(server)) continue
-    if ((server.startsWith("hacknet") && persistent)) continue
-    let tmpramavailable = availableRam(ns, server)
-    if (server === "home" && persistent) tmpramavailable = Math.max(tmpramavailable - reservedRam, 0)
-    if (tmpramavailable > highest)
-      highest = tmpramavailable
-  }// All servers
-  if (!persistent) return highest
-  //Highest is now max run
-  const resRam = highest >= 256 ? 256 : highest >= 128 ? 128 : highest >= 64 ? 64 : highest >= 32 ? 32 : 16
-  //Now that we have the highest, we go again
-  let highest2 = 0
-  for (const [server, ram] of servers) {
-    if (!ns.hasRootAccess(server)) continue
-    if ((server.startsWith("hacknet") && persistent)) continue
-    let tmpramavailable = availableRam(ns, server)
-    if (persistent && emergencyReserve && tmpramavailable >= resRam) {
-      emergencyReserve = false
-      tmpramavailable -= resRam
-    }
-    if (server === "home" && persistent) tmpramavailable = Math.max(tmpramavailable - reservedRam, 0)
-    if (tmpramavailable > highest2)
-      highest2 = tmpramavailable
-  }// All servers
-  return highest2
 }

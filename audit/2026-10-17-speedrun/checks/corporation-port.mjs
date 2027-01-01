@@ -61,7 +61,7 @@ h=harness();
 const result=await corpRun(h.ns,'getDivision','Tobacco');
 assert.deepEqual(result,expected);assert.equal(Object.hasOwn(result,'type'),false);
 assert.deepEqual(warnings,[]);assert.deepEqual(infos,[]);
-assert.equal(h.calls[0].options.ramOverride,23.6);
+assert.equal(h.calls[0].options.ramOverride,6); // Fixture charges 3 GB each for base + one read.
 h=harness();
 assert.deepEqual(await corpRun(h.ns,'getDivision','--batch',JSON.stringify([['Tobacco'],['Tobacco']])),[expected,expected]);
 assert.deepEqual(warnings,[],'Batched division reads must also omit the deprecated getter');

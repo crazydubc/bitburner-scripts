@@ -1,7 +1,7 @@
-import { getFilePath, getConfiguration, log } from '../utils.js';
+import { getFilePath, getConfiguration, homeHelperReserve, log } from '../utils.js';
 const argsSchema = [
   ['spawn-delay', 50], // Yield between launches; the child owns connection and backdoor startup.
-  ['reserved-home-ram', 22], // Leave this much home RAM free after each child launch.
+  ['reserved-home-ram', 22], // Minimum in addition to respecting the shared helper floor.
 ];
 export function autocomplete(data) { data.flags(argsSchema); return []; }
 
@@ -24,8 +24,10 @@ export async function main(ns) {
     .sort((left, right) => left.requiredHackingSkill - right.requiredHackingSkill);
   for (const server of candidates) {
     if (ns.ps('home').some(process => normalize(process.filename) === normalize(script) && process.args[0] === server.hostname)) continue;
-    if (ns.getServerMaxRam('home') - ns.getServerUsedRam('home') < ram + options['reserved-home-ram']) {
-      log(ns, `Backdoors deferred: need ${ram} GB for a child plus ${options['reserved-home-ram']} GB home reserve.`);
+    const max = ns.getServerMaxRam('home');
+    const reserve = Math.max(options['reserved-home-ram'], homeHelperReserve(max));
+    if (max - ns.getServerUsedRam('home') < ram + reserve) {
+      log(ns, `Backdoors deferred: need ${ram} GB for a child plus ${reserve} GB home reserve.`);
       return;
     }
     const pid = ns.exec(script, 'home', {threads: 1, temporary: true, ramOverride: ram, preventDuplicates: true},

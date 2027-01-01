@@ -1,4 +1,4 @@
-// Compare the real dispatcher against the pre-handoff implementation. Sharing may
+// Compare the real dispatcher with and without sharing. Sharing may
 // occupy reclaimable RAM, but must not change the batches placed on each host.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -69,9 +69,19 @@ for(const size of [
 ])for(const args of [counts(1),counts(20),counts(200),counts(1,20,2,18,1,20,2),
   counts(0,0,0,0,0,0,0,3,1,10,1,20),counts(0,0,0,0,0,0,0,10,2,30,3,60,true)]) {
   const reference=harness({...size,withSharing:false}),current=harness(size);
-  const expected=await reference.run(previous,args,'');
+  const expected=await reference.run(dispatch,args,'');
   assert.deepEqual(await current.run(dispatch,args),expected);
   assert.deepEqual(current.launches,reference.launches,'Reclaimable sharing cannot change hacking placement, threads or delays');
+  // On requests that fit, also check placement against the pre-handoff code
+  // with the same usable capacity. It had no floor and counted incomplete batches.
+  const legacy=harness({...size,withSharing:false});
+  const home=legacy.hosts.get('home');
+  home.base=Math.min(home.max,home.base+(home.max>=256?64:32));
+  const requested=args.slice(2,9).reduce((s,x)=>s+x,0)+args[13]*args.slice(9,13).reduce((s,x)=>s+x,0);
+  if(reference.launches.reduce((s,x)=>s+x.threads,0)===requested) {
+    assert.deepEqual(await legacy.run(previous,args,''),expected);
+    assert.deepEqual(current.launches,legacy.launches);
+  }
   comparisons++;
 }
 

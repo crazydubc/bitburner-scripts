@@ -24,6 +24,9 @@ function observedNodeFinish(runs, node, start) {
 
 /** @param {NS} ns */
 export async function main(ns) {
+  // Keep this first for the game's static RAM calculator. If the requested
+  // increase does not fit, a single-method call can still use its own smaller
+  // allocation, checked below. Composite reads require the full budget.
   ns.ramOverride(23.6);
   const port = (ns.port?.getHandle ?? ns.getPortHandle)(ns.pid);
   const [fn, ...args] = ns.args;
@@ -205,8 +208,8 @@ export async function main(ns) {
         response = ns.corporation.acceptInvestmentOffer();
       return;
     }
-    const required = Math.max(23.6, ns.getFunctionRamCost('baseCost') + ns.getFunctionRamCost(`corporation.${fn}`) +
-      (once ? ns.getFunctionRamCost('corporation.nextUpdate') : 0));
+    const required = ns.getFunctionRamCost('baseCost') + ns.getFunctionRamCost(`corporation.${fn}`) +
+      (once ? ns.getFunctionRamCost('corporation.nextUpdate') : 0);
     if (ns.ramOverride(required) < required) throw new Error(`Insufficient RAM for corporation.${fn}: ${required} GB required`);
     const f = ns.corporation?.[fn];
     if (typeof f !== "function") throw new Error(`Invalid corporation function: ${String(fn)}`);

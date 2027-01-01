@@ -286,10 +286,10 @@ const helperSource = autopilotSource.slice(autopilotSource.indexOf('async functi
   autopilotSource.indexOf('async function runPeriodicScripts(ns,'));
 const helperLaunches = [];
 const checkHelpers = Function('asynchronousHelpers', 'isScriptRunning', 'runScriptSomewhere',
-  'const PERIOD=30000; const log=()=>{}, getErrorInfo=String; ' + helperSource + '; return checkOnRunningScripts;')(
+  'const PERIOD=30000; const log=()=>{}, getErrorInfo=String, canFitOnHome=async()=>true; ' + helperSource + '; return checkOnRunningScripts;')(
   ['darknet.js', 'next-helper.js'].map(name => ({name, shouldRun: () => true, args: () => []})),
   async () => false, async (ns, file) => helperLaunches.push(file));
-await checkHelpers({exec: (file, host, options) => {
+await checkHelpers({getScriptRam:()=>12,exec: (file, host, options) => {
   assert.equal(host, 'home'); assert.equal(options.preventDuplicates, true);
   helperLaunches.push(file); return 0;
 }});
@@ -308,7 +308,7 @@ for (const scenario of [
     lastAugReset:scenario.stalePause?1:2,lastNodeReset:1}};
   const starts=[],running=new Set(scenario.running??[]),warnings=[];
   const scheduler=Function('options','resetInfo','firstBn1','bn1Paused','isScriptRunning','runScriptSomewhere','log',`
-    const STAGGER=1000,PERIOD=30000,getFactionWorkerArgs=()=>[],getErrorInfo=String;
+    const STAGGER=1000,PERIOD=30000,getFactionWorkerArgs=()=>[],getErrorInfo=String,canFitOnHome=async()=>true;
     const shouldIntelFarm=false,reservedPurchase=0,reqRam=()=>true,bitNodeMults={DaedalusAugsRequirement:30},
       reservingMoneyForDaedalus=false,unlockedSFs={};
     ${modeLine}
@@ -319,7 +319,7 @@ for (const scenario of [
   `)(options,resetInfo,firstBn1,bn1Paused,async(_ns,name,snapshot)=>snapshot.has(name),
     async(_ns,name,_persistent,_args,ram)=>{starts.push([name,ram]);return scenario.fail&&name==='bn1-auto.js'?0:123;},
     (_ns,text)=>warnings.push(text));
-  await scheduler({exec:(name,host)=>{starts.push([name,host]);return 123;}},running);
+  await scheduler({getScriptRam:()=>4,exec:(name,host)=>{starts.push([name,host]);return 123;}},running);
   const automatic=!scenario.disabled&&!scenario.sf1&&!scenario.node;
   assert(starts.some(([name])=>name==='kernel.js'),'Income starts even if UI automation is blocked');
   assert.equal(starts.some(([name])=>name==='bn1-auto.js'),automatic&&!scenario.paused&&!scenario.handoff&&!scenario.running);

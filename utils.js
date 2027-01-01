@@ -124,7 +124,12 @@ async function apiRun(ns, namespace, helper, minimumRam, fn, args) {
     throw new Error(`${namespace}.${fn}: ${result.slice(6)}`);
   return result;
 }
-export async function corpRun(ns, fn, ...args) { return apiRun(ns, 'corporation', 'bin/corpRun.js', 23.6, fn, args); }
+export async function corpRun(ns, fn, ...args) {
+  // A plain read (including a batch of the same read) pays for one API.
+  // Composite requests keep their existing allocation and in-helper checks.
+  const read = fn.startsWith('get') && !['--cash-plan', '--bn3-review'].includes(args[0]);
+  return apiRun(ns, 'corporation', 'bin/corpRun.js', read ? 0 : 23.6, fn, args);
+}
 export async function stockRun(ns, fn, ...args) { return apiRun(ns, 'stock', 'bin/stockRun.js', 5.6, fn, args); }
 export async function sleeveRun(ns, fn, ...args) { return apiRun(ns, 'sleeve', 'bin/sleeveRun.js', 5.6, fn, args); }
 export async function hnRun(ns, fn, ...args) { return apiRun(ns, 'hacknet', 'bin/hnRun.js', 6.6, fn, args); }
@@ -169,7 +174,22 @@ export async function getFacInvReqs(ns, faction) { return await runScript(ns, "b
 
 export async function crackHosts(ns) { return await runScript(ns, "Tasks/crack-host.js", false, []) }
 
-const reservedRam = 16;
+// Managers and backdoors must leave enough for the next home API request.
+export function homeHelperReserve(maxRam) {
+  return maxRam >= 128 ? 32 : maxRam >= 64 ? 24 : 16;
+}
+
+// Batches and sharing also leave a lane for the managers themselves. Otherwise
+// a full wave can indefinitely defer a manager that must run on home.
+export function homeWorkerReserve(maxRam) {
+  return maxRam >= 256 ? 64 : maxRam >= 128 ? 48 : 32;
+}
+
+export async function canFitOnHome(ns, ram) {
+  if (!(ram > 0)) return false;
+  const {capacity, free} = await runScriptLocal(ns, 'bin/getServerAvailRam.js', false, ['home', '--snapshot']);
+  return free >= ram + homeHelperReserve(capacity);
+}
 const remoteLaunchTimeout = 10_000;
 const remoteLaunchWarningTimes = new Map();
 const unresponsiveReplies = new Map();
@@ -342,9 +362,27 @@ export async function runScriptLocal(ns, scriptName, persistent = false, args = 
   if (ramOverride > 0) options.ramOverride = ramOverride;
   let pidof;
   const launchDeadline = Date.now() + 10000;
+  let pause = 10;
   while ((pidof = ns.exec(scriptName, "home", options, ...args)) === 0) {
-    if (Date.now() >= launchDeadline) throw new Error(`Cannot launch ${scriptName} on home after 10s; check free RAM and script arguments.`);
-    await ns.sleep(10);
+    const remaining = launchDeadline - Date.now();
+    if (remaining <= 0) {
+      // Probe only on failure, without recursively entering this retry loop or
+      // charging every manager for direct RAM APIs.
+      let free = 'free RAM unavailable';
+      const ramHelper = 'bin/getServerAvailRam.js';
+      if (scriptName !== ramHelper && ns.getScriptRam(ramHelper, 'home') > 0) {
+        try {
+          const pid = ns.exec(ramHelper, 'home', {threads: 1, temporary: true}, 'home');
+          if (pid) {
+            const value = await waitForRpcReply(ns, ramHelper, pid, 1000, JSON.stringify([ramHelper, ['home']]));
+            if (Number.isFinite(value)) free = `${value.toFixed(2)} GB free`;
+          }
+        } catch { /* Retain the original launch error if the probe cannot reply. */ }
+      }
+      throw new Error(`Cannot launch ${scriptName} on home after 10s; needs ${(options.ramOverride ?? scriptRam).toFixed(2)} GB, ${free}.`);
+    }
+    await ns.sleep(Math.min(pause, remaining));
+    pause = Math.min(200, pause * 2);
   }
   if (persistent) return pidof;
   return await waitForRpcReply(ns, scriptName, pidof, replyBudget, requestKey);
@@ -405,8 +443,7 @@ export async function runScriptSomewhere(ns, script, persistent, argmts, scriptO
     if (!quiet) log(ns, `WARNING: Cannot launch ${script}: missing script or invalid RAM requirement on home.`);
     return 0;
   }
-  const homeAvailRam = await getServerAvailRam(ns, "home") - reservedRam;
-  if (!persistent && Math.floor(homeAvailRam / scriptRam) >= 1) {
+  if (!persistent && await canFitOnHome(ns, scriptRam)) {
     thispid = ns.exec(script, "home", launchOptions, ...argmts)
     if (thispid > 0) return thispid;
   }
@@ -448,9 +485,8 @@ export async function runScriptSomewhere(ns, script, persistent, argmts, scriptO
       lastFailure = `ns.exec returned 0 for ${script} on ${server} after its dependencies were copied`;
     }
     // Prefer offloading persistent managers, but use home when it is the only suitable host.
-    const homeFree = await getServerAvailRam(ns, 'home');
     const relocatingSelfFromHome = script.replace(/^\/+/, '') === ns.getScriptName() && ns.getHostname() === 'home';
-    if (!relocatingSelfFromHome && homeFree - reservedRam >= scriptRam) {
+    if (!relocatingSelfFromHome && await canFitOnHome(ns, scriptRam)) {
       thispid = ns.exec(script, 'home', launchOptions, ...argmts);
       if (thispid > 0) return thispid;
     }

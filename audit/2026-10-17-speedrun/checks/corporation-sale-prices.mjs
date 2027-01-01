@@ -56,7 +56,8 @@ function fixture(code, kind, options = {}) {
     getFunctionRamCost: () => 1.6, getScriptRam: () => 23.6, getPortHandle: id => new Port(id),
     isRunning: id => running.has(id),
     exec(file, host, opts, fn, ...args) {
-      assert.equal(file, 'bin/corpRun.js'); assert.equal(host, 'home'); assert.equal(opts.ramOverride, 23.6);
+      assert.equal(file, 'bin/corpRun.js'); assert.equal(host, 'home');
+      assert.equal(opts.ramOverride, fn.startsWith('get') && !['--bn3-review','--cash-plan'].includes(args[0]) ? 3.2 : 23.6);
       const id = ++pid; running.add(id); state.calls.push(fn);
       queueMicrotask(async () => {
         let atExit;

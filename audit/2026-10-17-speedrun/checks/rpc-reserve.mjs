@@ -48,7 +48,11 @@ function harness() {
       if (file === 'dead.js') return pid;
       if (file === 'slow.js') { h.running.add(pid); return pid; }
       if (file === 'bin/terminate-rpc.js') { h.running.delete(args[0]); h.killed = args[0]; return pid; }
-      if (file === 'bin/getServerAvailRam.js') { h.port(pid).write(h.free[args[0]] ?? 0); return pid; }
+      if (file === 'bin/getServerAvailRam.js') {
+        const free=h.free[args[0]] ?? 0;
+        h.port(pid).write(args[1]==='--snapshot' ? {capacity:h.homeSize ?? 64,free} : free);
+        return pid;
+      }
       if (file === 'bin/getServersLight.js') { h.port(pid).write(h.servers); return pid; }
       if (file === 'bin/scp.js') {
         h.copies.push(args);
@@ -106,7 +110,8 @@ try {
   const blocked = harness(); blocked.failLaunch = true;
   const ns = blocked.ns('home'); ns.sleep = async ms => now += ms;
   await assert.rejects(runScriptLocal(ns, 'reply.js'), /after 10s/);
-  assert.equal(blocked.launches.length, 1001);
+  assert.equal(now, 10000);
+  assert(blocked.launches.length < 60, 'Avoid thousands of failed execs on a saturated home');
   const retry = harness(); retry.failLaunch = true;
   const retryNs = retry.ns('home');
   retryNs.sleep = async () => { now += 10; retry.failLaunch = false; };
@@ -200,7 +205,7 @@ for (const multiplier of [16, 4, 1]) {
   assert.equal(await getReserve(remote), 0, 'Preserve standalone behavior with no configured reserve');
 }
 
-// Persistent launch still prefers offloading, copies current config, and respects home's 16 GB reserve.
+// Persistent launch still prefers offloading, copies current config, and protects helper capacity.
 {
   const h = harness(); h.files.get('home').set('manager.js.config.txt', '{"reserve":8000000000}');
   const pid = await runScriptSomewhere(h.ns('home'), 'manager.js', true, []);
@@ -220,10 +225,10 @@ for (const multiplier of [16, 4, 1]) {
   assert.equal(await runScriptSomewhere(ns, 'manager.js', true, [], 0, true), 0);
   assert(!h.launches.some(call => call.file === 'manager.js'));
 }
-for (const free of [19.9, 20, 64]) {
-  const h = harness(); h.free = {home: free, worker: 0};
+for (const [homeSize, floor] of [[32,16],[64,24],[128,32],[256,32],[1048576,32]]) for (const free of [floor+3.9,floor+4,homeSize]) {
+  const h = harness(); h.homeSize=homeSize; h.free = {home: free, worker: 0};
   const pid = await runScriptSomewhere(h.ns('home'), 'manager.js', true, [], 0, true);
-  assert.equal(pid > 0, free >= 20);
+  assert.equal(pid > 0, free >= floor+4);
   if (pid) assert.equal(h.launches.at(-1).target, 'home');
 }
 {

@@ -1,7 +1,7 @@
 import {
   log, getReset, getPlayerInfo, getBNMults, getErrorInfo, isScriptRunning, getRunningScriptNames, getStocksValue, destroyWD,
   launchScriptHelper, crackHosts, getActiveSourceFiles, formatDuration, getConfiguration,
-  getOwnedAugs, singRun, formatMoney, getServerMaxRam, getPortCrackers,
+  getOwnedAugs, singRun, formatMoney, getServerMaxRam, getPortCrackers, canFitOnHome,
   getServers, runScriptSomewhere, runScriptLocal, doSCP, gangRun, sleeveRun, stanekRun, bbRun, getReserve, setReserve
 } from './utils.js';
 
@@ -475,9 +475,10 @@ export async function main(ns) {
         const serverRunning = await isScriptRunning(ns, script.name, runningScripts);
         if (script.shouldRun() && !serverRunning) {
           let pid;
-          if (['darknet.js', 'infiltrate.js'].includes(script.name))
+          if (['darknet.js', 'infiltrate.js'].includes(script.name)) {
+            if (!await canFitOnHome(ns, ns.getScriptRam(script.name, 'home'))) continue;
             pid = ns.exec(script.name, 'home', { threads: 1, temporary: true, preventDuplicates: true }, ...script.args());
-          else
+          } else
             pid = await runScriptSomewhere(ns, script.name, true, script.args(), script.ram ?? 0);
           if (pid > 0) runningScripts?.add(script.name.replace(/^\/+/, ''));
         }
